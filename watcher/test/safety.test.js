@@ -50,6 +50,18 @@ test("telegram: sends only to the admin chat; logs never contain the bot token",
   assert.ok(logs.every((l) => !l.includes(TOKEN)));
 });
 
+test("telegram: a refusal logs Telegram's reason, still without the token", async () => {
+  const TOKEN = "123456:BOTSECRET";
+  const logs = [];
+  const r = recorder(() => json({ ok: false, description: "Bad Request: chat not found" }, 400));
+  await createNotifier({ token: TOKEN, adminId: "42" }, r.fn, (m) => logs.push(m))("hello");
+  assert.match(logs[0], /400 Bad Request: chat not found/);
+  const echo = recorder(() => json({ description: `bad token ${TOKEN}` }, 401));
+  const logs2 = [];
+  await createNotifier({ token: TOKEN, adminId: "42" }, echo.fn, (m) => logs2.push(m))("x");
+  assert.ok(!logs2[0].includes(TOKEN));
+});
+
 test("telegram: with no token it logs and sends nothing", async () => {
   const logs = [];
   const r = recorder(() => json({}));

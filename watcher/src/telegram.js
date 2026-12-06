@@ -12,7 +12,17 @@ export function createNotifier({ token, adminId }, fetchFn = fetch, log = consol
         body: JSON.stringify({ chat_id: adminId, text: text.slice(0, 3900), disable_web_page_preview: true }),
         signal: AbortSignal.timeout(15_000),
       });
-      if (!res.ok) log(`telegram send failed: ${res.status}`); // status only: the URL contains the token
+      if (!res.ok) {
+        // Telegram's own reason (for example "chat not found") helps and never contains the token; the URL does, so it is not logged.
+        let why = "";
+        try {
+          why = String((await res.json())?.description ?? "").slice(0, 120);
+        } catch {
+          /* no JSON body */
+        }
+        if (token) why = why.split(token).join("[token]");
+        log(`telegram send failed: ${res.status} ${why}`.trim());
+      }
       return res.ok;
     } catch (e) {
       log(`telegram send error: ${e.name}`); // never print e.message or the URL
