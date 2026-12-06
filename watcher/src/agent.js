@@ -106,14 +106,17 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
     save();
   }
 
+  const draftButtons = (id) => [[{ text: "Approve and submit", callback_data: `ok:${id}` }, { text: "Skip", callback_data: `no:${id}` }]];
+  const draftText = (d) =>
+    `DRAFT ${d.id}\nMarket: ${clip(d.question, 220)}\nYES odds: ${Math.round((d.yes ?? 0) * 100)}%  |  This evidence points: ${String(d.direction).toUpperCase()}\nCutoff: ${d.cutoffAt ? lagos(Date.parse(d.cutoffAt)) + " Lagos" : "unknown"}\n\nNOTE THAT WILL BE SUBMITTED:\n${d.note}\n\nOpen the link and check it yourself before you approve. Approving uses 1 of 3 slots on this market. Expires in 12 hours.`;
+
   async function createDraft(m, d, hash) {
     const id = crypto.randomBytes(3).toString("hex");
     const note = composeNote(d);
-    const draft = { id, market: m.address, question: m.question, yes: m.yes, direction: d.direction, link: d.source_url, note, hash, createdAt: now(), status: "pending", key: idempotencyKey(m.address, note) };
+    const draft = { id, market: m.address, question: m.question, yes: m.yes, cutoffAt: m.cutoffAt, direction: d.direction, link: d.source_url, note, hash, createdAt: now(), status: "pending", key: idempotencyKey(m.address, note) };
     st().drafts = { ...(st().drafts ?? {}), [id]: draft };
     st().factHashes = [...(st().factHashes ?? []), hash].slice(-300);
-    const text = `DRAFT ${id}\nMarket: ${clip(m.question, 220)}\nYES odds: ${Math.round((m.yes ?? 0) * 100)}%  |  This evidence points: ${d.direction.toUpperCase()}\nCutoff: ${m.cutoffAt ? lagos(Date.parse(m.cutoffAt)) + " Lagos" : "unknown"}\n\nNOTE THAT WILL BE SUBMITTED:\n${note}\n\nOpen the link and check it yourself before you approve. Approving uses 1 of 3 slots on this market. Expires in 12 hours.`;
-    const sent = await tg.send(text, [[{ text: "Approve and submit", callback_data: `ok:${id}` }, { text: "Skip", callback_data: `no:${id}` }]]);
+    const sent = await tg.send(draftText(draft), draftButtons(id));
     draft.messageId = sent?.message_id ?? null;
     save();
   }
@@ -175,8 +178,13 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
     if (action === "ok") {
       await tg.answer(cb.id, "Checking and submitting...");
       const result = await approve(draft);
-      if (draft.messageId) await tg.edit(draft.messageId, `${draft.status === "submitted" ? "SUBMITTED" : "DRAFT"} ${draft.id}\n${clip(draft.question, 160)}\n\n${result}`);
-      else await tg.send(result);
+      if (draft.status === "pending") {
+        // not sent (for example the terms are not accepted yet): keep the whole draft AND its buttons so you can tap again
+        if (draft.messageId) await tg.edit(draft.messageId, `${draftText(draft)}\n\n>>> ${result}`, draftButtons(draft.id));
+        else await tg.send(`${draftText(draft)}\n\n>>> ${result}`, draftButtons(draft.id));
+      } else if (draft.messageId) {
+        await tg.edit(draft.messageId, `${draft.status === "submitted" ? "SUBMITTED" : "NOT SUBMITTED"} ${draft.id}\n${clip(draft.question, 160)}\n\n${result}`);
+      } else await tg.send(result);
     }
   }
 
@@ -186,7 +194,7 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
     switch (cmd.split("@")[0].toLowerCase()) {
       case "/start":
       case "/help":
-        return tg.send("Lantern commands:\n/status  what is going on\n/scout  research now\n/drafts  drafts waiting for you\n/pause and /resume  stop or restart scouting\n/terms  show the competition terms\n/accept <version>  accept them after you have read them\n\nNothing is ever submitted unless you press Approve on a draft.");
+        return tg.send("Lantern commands:\n/status  what is going on\n/scout  research now\n/drafts  show the drafts waiting for you again, with their buttons\n/pause and /resume  stop or restart scouting\n/terms  show the competition terms\n/accept <version>  accept them after you have read them\n\nNothing is ever submitted unless you press Approve on a draft.");
       case "/status": {
         const counts = st().counts ?? {};
         const used = Object.values(counts).reduce((a, b) => a + b, 0);
@@ -219,7 +227,13 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
       }
       case "/drafts": {
         const p = pending();
-        return tg.send(p.length ? p.map((d) => `${d.id}: ${clip(d.question, 100)}`).join("\n") : "No drafts waiting.");
+        if (!p.length) return tg.send("No drafts waiting.");
+        for (const d of p) {
+          const sent = await tg.send(draftText(d), draftButtons(d.id)); // a fresh copy, with buttons
+          if (sent?.message_id) d.messageId = sent.message_id;
+        }
+        save();
+        return;
       }
       case "/terms": {
         try {

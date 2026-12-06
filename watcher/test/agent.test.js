@@ -20,7 +20,7 @@ function setup({ markets = [market("0xaaa")], termsAccepted = true, entry = { ca
   const tg = {
     ...base,
     send: async (text, buttons) => { calls.sent.push({ text, buttons }); return { message_id: ++mid }; },
-    edit: async (id, text) => { calls.edits.push({ id, text }); },
+    edit: async (id, text, buttons) => { calls.edits.push({ id, text, buttons }); },
     answer: async (id, text) => { calls.answers.push(text); },
   };
   const agent = createAgent({
@@ -266,4 +266,34 @@ test("/scout returns at once (the Telegram loop is never blocked) and reports wh
   release();
   await new Promise((r) => setTimeout(r, 30));
   assert.match(sent.at(-1), /model_found_nothing/);
+});
+
+test("after a refused Approve the draft keeps its note AND its buttons, and /drafts shows it again so it can be approved after /accept", async () => {
+  const { agent, calls, store } = setup({ termsAccepted: false });
+  await agent.scoutOnce();
+  const id = draftId(calls);
+  await agent.handleUpdate(cb(`ok:${id}`));
+  const edit = calls.edits.at(-1);
+  assert.match(edit.text, /NOTE THAT WILL BE SUBMITTED/);
+  assert.match(edit.text, /terms are not accepted/i);
+  assert.ok(edit.buttons && edit.buttons[0].length === 2, "buttons are kept");
+  assert.equal(store.state.drafts[id].status, "pending");
+
+  await agent.handleUpdate(msg("/accept v1"));
+  await agent.handleUpdate(msg("/drafts"));
+  const again = calls.sent.at(-1);
+  assert.match(again.text, /NOTE THAT WILL BE SUBMITTED/);
+  assert.ok(again.buttons);
+  await agent.handleUpdate(cb(`ok:${id}`));
+  assert.equal(calls.submit.length, 1);
+  assert.match(calls.edits.at(-1).text, /^SUBMITTED/);
+  assert.equal(calls.edits.at(-1).buttons, undefined, "no buttons after it is sent");
+});
+
+test("a draft created before this fix (no stored cutoff) can still be re-shown", async () => {
+  const old = { id: "e4f9f0", market: "0xaaa", question: "Will it?", yes: 0.5, direction: "yes", link: SOURCE, note: "As of 2026-12-05: x", hash: "h", createdAt: NOW, status: "pending", key: "k", messageId: 5 };
+  const { agent, calls } = setup({ state: { drafts: { e4f9f0: old } } });
+  await agent.handleUpdate(msg("/drafts"));
+  assert.match(calls.sent.at(-1).text, /Cutoff: unknown/);
+  assert.ok(calls.sent.at(-1).buttons);
 });

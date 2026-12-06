@@ -28,7 +28,15 @@ export function createTelegram({ token, adminId }, fetchFn = fetch, log = consol
         disable_web_page_preview: true,
         ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}),
       }),
-    edit: (messageId, text) => call("editMessageText", { chat_id: adminId, message_id: messageId, text: String(text).slice(0, 3900), disable_web_page_preview: true }),
+    // editing without buttons REMOVES them in Telegram, so pass them again whenever the message should stay tappable
+    edit: (messageId, text, buttons) =>
+      call("editMessageText", {
+        chat_id: adminId,
+        message_id: messageId,
+        text: String(text).slice(0, 3900),
+        disable_web_page_preview: true,
+        ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}),
+      }),
     answer: (callbackId, text) => call("answerCallbackQuery", { callback_query_id: callbackId, text: String(text ?? "").slice(0, 190) }),
     updates: (offset) => call("getUpdates", { offset, timeout: 25, allowed_updates: ["message", "callback_query"] }, 40_000),
     isAdmin: (update) => {
