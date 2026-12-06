@@ -70,3 +70,34 @@ Every confusing error, doc gap or broken behaviour goes in `BUGLOG.md` and then 
 ## 6. Keep costs down
 
 Run short sessions. Stop when nothing new is found. Do not loop on one market.
+
+## 7. Deploy the watcher to the Oracle VM (24/7 alerts)
+
+The `watcher/` service runs on the same Oracle VM as QoreBills and claude-tools, deployed by GitHub Actions the same way.
+It is **read-only**: it never submits and never trades. It cannot do the research (that needs an agent with web search, which stays on your laptop).
+What it does: Telegram alerts when a **new market** is listed (early evidence earns the most), when a market's **evidence cutoff is under 3 hours away**, when a **result or reward** arrives, a **daily summary** at 07:00 Lagos, deadline reminders, and a warning if the API starts failing (for example a wallet problem).
+
+The VM has only 1 GB of memory, so the container is capped at 96 MB and has no dependencies.
+
+**One-time setup, in this repo: Settings > Secrets and variables > Actions > New repository secret.** Add all four:
+
+| Secret | Value |
+|---|---|
+| `DEPLOY_SSH_KEY` | the same private deploy key as the claude-tools and qorebills repos |
+| `DELPHI_API_ACCESS_KEY` | your (new) Mainnet Delphi API key |
+| `TELEGRAM_BOT_TOKEN` | from @BotFather: make a **new** bot, for example "Lantern alerts" |
+| `ADMIN_TELEGRAM_ID` | your numeric Telegram id (the same one you used for QoreBills) |
+
+Then open your new bot in Telegram and press **Start**, so it is allowed to message you.
+
+Until all four secrets exist, the Deploy workflow skips the deploy with a notice instead of failing.
+When they exist, go to Actions > Deploy > Run workflow (or push to `main`). On success the bot sends "Lantern watcher is online".
+
+Check it on the VM:
+
+```bash
+ssh ubuntu@145.241.232.214 'docker ps --filter name=lantern-watcher; docker logs --tail 20 lantern-watcher'
+```
+
+To stop it: `ssh ubuntu@145.241.232.214 'cd ~/latern && docker compose down'`.
+If the key is ever exposed, press Rotate Key on api-access.delphi.fyi, update the `DELPHI_API_ACCESS_KEY` secret, and re-run the Deploy workflow.

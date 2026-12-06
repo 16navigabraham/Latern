@@ -1,0 +1,12 @@
+{
+  "name": "lantern-watcher",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Watches the Delphi evidence competition and alerts on Telegram. Read-only: it never submits.",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" }
+}

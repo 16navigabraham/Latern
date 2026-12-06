@@ -1,0 +1,17 @@
+# Runs the Lantern watcher on the Oracle VM. It only makes outbound requests (Delphi, Telegram),
+# so it publishes no ports and does not join the "edge" network.
+services:
+  lantern-watcher:
+    build: ./watcher
+    container_name: lantern-watcher
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - lantern_data:/app/data
+    # The VM has 1 GB of memory and also runs the claude-tools server and QoreBills.
+    mem_limit: 96m
+    environment:
+      NODE_OPTIONS: --max-old-space-size=64
+
+volumes:
+  lantern_data:
