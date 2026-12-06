@@ -239,3 +239,31 @@ test("/status never prints a secret and reports progress toward the prize minimu
   assert.match(t, /prizes need 10 across 3/);
   assert.ok(!/TOKEN|SECRET|Bearer/.test(t));
 });
+
+test("/scout returns at once (the Telegram loop is never blocked) and reports when done; a second run is refused while one is going", async () => {
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const store = { state: {}, save() {} };
+  const sent = [];
+  const base = createTelegram({ token: "TOKEN", adminId: ADMIN }, async () => new Response("{}"));
+  const tg = { ...base, send: async (t, b) => { sent.push(t); return { message_id: 1 }; }, edit: async () => {}, answer: async () => {} };
+  const a = createAgent({
+    cfg: { scoutFromUtc: 5, scoutToUtc: 21, maxPending: 3, metaMaxPerDay: 24 },
+    store,
+    delphi: { markets: async () => [market("0xaaa")], limits: async () => ({ submitsLeftThisHour: 5 }) },
+    meta: { research: async () => { await gate; return { text: '{"found": false}', citations: [], results: [] }; } },
+    writer: { terms: async () => ({ version: "v1", acceptedAt: "x" }), entryState: async () => ({ canSubmit: true, remainingOnMarket: 3 }), submit: async () => ({}), acceptTerms: async () => {} },
+    tg,
+    fetchText: async () => ({ url: SOURCE, text: PAGE }),
+    now: () => NOW,
+    log: () => {},
+  });
+  await a.handleUpdate(msg("/scout"));          // resolves immediately although research is still running
+  assert.match(sent.at(-1), /Researching now/);
+  await a.handleUpdate(msg("/scout"));          // second one while the first is running
+  assert.match(sent.at(-1), /already in progress/);
+  assert.match(await a.scoutOnce(), /already in progress/);
+  release();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.match(sent.at(-1), /model_found_nothing/);
+});

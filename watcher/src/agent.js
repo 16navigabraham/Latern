@@ -28,8 +28,20 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
     if (ids.length > 60) for (const id of ids.slice(0, ids.length - 60)) delete st().drafts[id];
   }
 
-  /** Research up to 2 markets. Returns a short report string. */
-  async function scoutOnce({ force = false } = {}) {
+  let scouting = false;
+
+  /** Research up to 2 markets. Returns a short report string. Only one run at a time. */
+  async function scoutOnce(opts = {}) {
+    if (scouting) return "A research run is already in progress. I will message you when it finishes.";
+    scouting = true;
+    try {
+      return await scoutRun(opts);
+    } finally {
+      scouting = false;
+    }
+  }
+
+  async function scoutRun({ force = false } = {}) {
     if (!meta) return "Scout is off: no META_API_KEY is set.";
     if (now() >= END_AT) return "The competition is closed.";
     if (st().paused && !force) return "Paused.";
@@ -56,25 +68,32 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
       st().metaCalls[day] = (st().metaCalls[day] ?? 0) + 1;
       save();
       let res;
+      const t0 = now();
+      log(`scout: researching ${m.address} "${clip(m.question, 80)}"`);
       try {
         res = await meta.research(buildPrompt(m, day));
       } catch (e) {
+        log(`scout: research failed for ${m.address}: ${e.message}`);
         report.push(`${clip(m.question, 60)}: research failed (${e.message})`);
         continue;
       }
+      log(`scout: model answered for ${m.address} in ${Math.round((now() - t0) / 1000)}s (searched: ${res.searched}, ${res.citations.length} citation(s))`);
       const parsed = parseDraft(res.text);
       if (!parsed.ok) {
+        log(`scout: ${m.address} no draft (${parsed.reason})`);
         bump(parsed.reason);
         report.push(`${clip(m.question, 60)}: ${parsed.reason}`);
         continue;
       }
       const v = await verifyDraft({ draft: parsed.draft, market: m, citations: res.citations, results: res.results, today: day, state: st(), fetchText });
       if (!v.ok) {
+        log(`scout: ${m.address} fact-check rejected (${v.reason})`);
         bump(v.reason);
         report.push(`${clip(m.question, 60)}: rejected by the fact-check (${v.reason})`);
         continue;
       }
       await createDraft(m, parsed.draft, v.hash);
+      log(`scout: draft created for ${m.address}`);
       report.push(`${clip(m.question, 60)}: draft sent to you`);
     }
     save();
@@ -189,9 +208,15 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
         st().paused = false;
         save();
         return tg.send("Scouting resumed.");
-      case "/scout":
-        await tg.send("Researching now. This takes a minute or two.");
-        return tg.send(await scoutOnce({ force: true }));
+      case "/scout": {
+        if (scouting) return tg.send("A research run is already in progress. I will message you when it finishes.");
+        await tg.send("Researching now. This can take a few minutes. You can keep using the bot meanwhile; I will message you when it is done.");
+        // not awaited: the Telegram loop must stay free for taps and commands while the model searches
+        scoutOnce({ force: true })
+          .then((report) => { log(`scout (manual): ${report.replace(/\n/g, " | ")}`); return tg.send(report); })
+          .catch((e) => { log(`scout (manual) error: ${e.message}`); return tg.send(`Research failed: ${e.message}`); });
+        return;
+      }
       case "/drafts": {
         const p = pending();
         return tg.send(p.length ? p.map((d) => `${d.id}: ${clip(d.question, 100)}`).join("\n") : "No drafts waiting.");
