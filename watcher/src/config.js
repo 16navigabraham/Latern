@@ -12,6 +12,13 @@ export function loadConfig(env = process.env) {
     marketsEverySec: num(env.MARKETS_EVERY_SEC, 300),
     accountEverySec: num(env.ACCOUNT_EVERY_SEC, 600),
     healthPort: num(env.HEALTH_PORT, 8789),
+    metaKey: env.META_API_KEY ?? "",
+    metaModel: env.META_MODEL ?? "muse-spark-1.3",
+    scoutEveryMin: num(env.SCOUT_EVERY_MIN, 60),
+    scoutFromUtc: num(env.SCOUT_FROM_UTC, 5), // 06:00 Lagos
+    scoutToUtc: num(env.SCOUT_TO_UTC, 21), // 22:00 Lagos
+    maxPending: num(env.MAX_PENDING_DRAFTS, 3),
+    metaMaxPerDay: num(env.META_MAX_CALLS_PER_DAY, 24),
     version: env.DEPLOY_SHA ? String(env.DEPLOY_SHA).slice(0, 7) : "dev",
   };
 }

@@ -1,0 +1,151 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseResponse } from "../src/meta.js";
+import { selectCandidates, buildPrompt, extractJson, parseDraft, composeNote, verifyDraft } from "../src/scout.js";
+import { htmlToText, quoteInText } from "../src/html.js";
+import { isPrivateIp, assertPublicUrl, safeFetchText } from "../src/safefetch.js";
+
+const NOW = Date.parse("2026-12-07T10:00:00Z");
+const mkt = (address, extra = {}) => ({ address, question: `Question ${address}?`, status: "open", odds: { yes: 0.5, no: 0.5 }, evidenceCutoffAt: "2026-12-10T10:00:00Z", dataSources: ["https://listed.example.org/feed"], listedAt: "2026-12-06T00:00:00Z", ...extra });
+
+// the shape documented by Meta for the Responses API with web_search and include results
+const META_REPLY = {
+  output: [
+    { id: "ws_1", type: "web_search_call", status: "completed", results: [{ type: "text_result", title: "Regulator register", url: "https://register.example.gov/entry/42", snippet: "Entry 42 updated 2026-12-05" }] },
+    { type: "message", role: "assistant", content: [{ type: "output_text", text: '{"found": false}', annotations: [{ type: "url_citation", url: "https://register.example.gov/entry/42", title: "Regulator register", start_index: 0, end_index: 5 }] }] },
+  ],
+};
+
+test("meta: parses answer text, citations and raw search hits from a Responses API reply", () => {
+  const p = parseResponse(META_REPLY);
+  assert.equal(p.searched, true);
+  assert.equal(p.text, '{"found": false}');
+  assert.deepEqual(p.citations.map((c) => c.url), ["https://register.example.gov/entry/42"]);
+  assert.equal(p.results[0].snippet, "Entry 42 updated 2026-12-05");
+  assert.deepEqual(parseResponse({}).citations, []);
+});
+
+test("select: open, 20-80% odds, 6h+ before cutoff, slots left, not scouted lately; newest first", () => {
+  const markets = [
+    mkt("0xGOOD1", { listedAt: "2026-12-05T00:00:00Z" }),
+    mkt("0xGOOD2", { listedAt: "2026-12-06T12:00:00Z" }),
+    mkt("0xHIGH", { odds: { yes: 0.95, no: 0.05 } }),
+    mkt("0xLOW", { odds: { yes: 0.1, no: 0.9 } }),
+    mkt("0xCLOSING", { evidenceCutoffAt: "2026-12-07T14:00:00Z" }),
+    mkt("0xCLOSED", { evidenceOpen: false }),
+    mkt("0xFULL"),
+    mkt("0xRECENT"),
+  ];
+  const state = { counts: { "0xfull": 3 }, scouted: { "0xrecent": NOW - 3600_000 } };
+  const picks = selectCandidates(markets, state, NOW, { limit: 5 });
+  assert.deepEqual(picks.map((p) => p.address), ["0xgood2", "0xgood1"]);
+  assert.equal(picks[0].dataSources.length, 1);
+});
+
+test("prompt: tells the model what to avoid and requires an exact quote and JSON only", () => {
+  const p = buildPrompt({ question: "Will X happen?", yes: 0.4, cutoffAt: "2026-12-10T00:00:00Z", dataSources: ["https://listed.example.org"] }, "2026-12-07");
+  assert.match(p, /Will X happen\?/);
+  assert.match(p, /ALREADY reads/);
+  assert.match(p, /listed\.example\.org/);
+  assert.match(p, /EXACT sentence/);
+  assert.match(p, /ONLY one JSON object/);
+  assert.match(p, /Never invent/);
+});
+
+test("extractJson: finds the object inside prose and fences, copes with braces in strings, rejects junk", () => {
+  assert.deepEqual(extractJson('Here:\n```json\n{"a": 1, "b": "x}y"}\n```'), { a: 1, b: "x}y" });
+  assert.equal(extractJson("no json here"), null);
+  assert.equal(extractJson('{"a": '), null);
+});
+
+const GOOD = { found: true, fact: "The register shows entry 42 was updated on 2026-12-05 to status active.", date: "2026-12-05", source_url: "https://register.example.gov/entry/42", publisher: "Example Regulator", quote: "Entry 42 status changed to active on 5 December 2026 by order of the board.", why: "Active status satisfies the resolution criteria.", direction: "yes" };
+
+test("parseDraft: accepts a complete draft; rejects found:false, missing fields, bad dates", () => {
+  assert.equal(parseDraft(JSON.stringify(GOOD)).ok, true);
+  assert.equal(parseDraft(JSON.stringify(GOOD)).draft.direction, "yes");
+  assert.equal(parseDraft('{"found": false}').reason, "model_found_nothing");
+  assert.equal(parseDraft("blah").reason, "no_json");
+  assert.equal(parseDraft(JSON.stringify({ ...GOOD, quote: "" })).reason, "missing_quote");
+  assert.equal(parseDraft(JSON.stringify({ ...GOOD, date: "5 Dec" })).reason, "bad_date");
+  assert.equal(parseDraft(JSON.stringify({ ...GOOD, direction: "maybe" })).draft.direction, "unclear");
+});
+
+test("composeNote: dated fact, source, the quote and why; capped in length", () => {
+  const n = composeNote(parseDraft(JSON.stringify(GOOD)).draft);
+  assert.match(n, /^As of 2026-12-05:/);
+  assert.match(n, /Source: Example Regulator, https:\/\/register\.example\.gov\/entry\/42/);
+  assert.match(n, /Quoted from the source:/);
+  assert.ok(n.length < 3000);
+});
+
+const PAGE = "<html><body><h1>Register</h1><p>Entry 42 status changed to <b>active</b> on 5 December 2026 by order of the board.</p></body></html>";
+const verifyArgs = (over = {}) => ({
+  draft: parseDraft(JSON.stringify(GOOD)).draft,
+  market: { address: "0xm", dataSources: ["https://listed.example.org/feed"] },
+  citations: [{ url: GOOD.source_url }],
+  results: [],
+  today: "2026-12-07",
+  state: {},
+  fetchText: async () => ({ url: GOOD.source_url, text: PAGE }),
+  ...over,
+});
+
+test("verify: passes when the model retrieved the page and the quote is really on it", async () => {
+  assert.equal((await verifyDraft(verifyArgs())).ok, true);
+});
+
+test("verify: a made-up quote is thrown away", async () => {
+  const draft = { ...verifyArgs().draft, quote: "Entry 42 was permanently revoked by the board on 6 December 2026." };
+  assert.equal((await verifyDraft(verifyArgs({ draft }))).reason, "quote_not_on_page");
+});
+
+test("verify: a URL the model never retrieved is thrown away (even if the page exists)", async () => {
+  assert.equal((await verifyDraft(verifyArgs({ citations: [], results: [{ url: "https://other.example/x" }] }))).reason, "source_not_retrieved_by_model");
+});
+
+test("verify: a source the forecaster already reads, a future date, an unclear direction, both sides, a repeat: all refused", async () => {
+  const d = verifyArgs().draft;
+  assert.equal((await verifyDraft(verifyArgs({ market: { address: "0xm", dataSources: ["https://register.example.gov/"] } }))).reason, "source_already_listed_for_market");
+  assert.equal((await verifyDraft(verifyArgs({ draft: { ...d, date: "2026-12-09" } }))).reason, "date_in_future");
+  assert.equal((await verifyDraft(verifyArgs({ draft: { ...d, direction: "unclear" } }))).reason, "direction_unclear");
+  assert.equal((await verifyDraft(verifyArgs({ state: { directions: { "0xm": "no" } } }))).reason, "would_submit_both_sides");
+  const ok = await verifyDraft(verifyArgs());
+  assert.equal((await verifyDraft(verifyArgs({ state: { factHashes: [ok.hash] } }))).reason, "already_drafted");
+});
+
+test("verify: a page that cannot be fetched is refused (the judge could not read it either)", async () => {
+  const fetchText = async () => { throw new Error("http_403"); };
+  assert.match((await verifyDraft(verifyArgs({ fetchText }))).reason, /cannot_fetch_source:http_403/);
+});
+
+test("html: text extraction and quote matching ignore tags, entities, case, curly quotes", () => {
+  assert.equal(htmlToText("<p>A&nbsp;&amp;&nbsp;B <script>evil()</script>C</p>"), "A & B C");
+  assert.equal(quoteInText("the board said it’s “active” now and forever more", "The Board said it's \"active\" now and forever more."), true);
+  assert.equal(quoteInText("too short", "too short"), false);
+});
+
+test("safefetch: private, loopback, link-local and metadata addresses are refused", async () => {
+  for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fe80::1", "fd00::1", "::ffff:127.0.0.1"]) {
+    assert.equal(isPrivateIp(ip), true, ip);
+  }
+  assert.equal(isPrivateIp("8.8.8.8"), false);
+  assert.equal(isPrivateIp("2606:4700:4700::1111"), false);
+  const pub = async () => [{ address: "93.184.216.34" }];
+  for (const bad of ["http://127.0.0.1/", "http://169.254.169.254/opc/v2/", "http://localhost/", "http://[::1]/", "file:///etc/passwd", "ftp://example.org/", "https://user:pw@example.org/", "https://example.org:8443/", "not a url"]) {
+    await assert.rejects(assertPublicUrl(bad, pub), undefined, bad);
+  }
+  await assert.rejects(assertPublicUrl("https://sneaky.example/", async () => [{ address: "10.0.0.5" }]), /private_address/);
+  await assert.doesNotReject(assertPublicUrl("https://example.org/page", pub));
+});
+
+test("safefetch: a redirect to an internal address is refused, and the body size is capped", async () => {
+  const pub = async (h) => [{ address: h === "internal.example" ? "10.0.0.9" : "93.184.216.34" }];
+  const redirecting = async () => new Response("", { status: 302, headers: { location: "https://internal.example/secret" } });
+  await assert.rejects(safeFetchText("https://example.org/a", { fetchFn: redirecting, lookup: pub }), /private_address/);
+  const big = async () => new Response("x".repeat(1_600_000), { status: 200, headers: { "content-type": "text/html" } });
+  await assert.rejects(safeFetchText("https://example.org/a", { fetchFn: big, lookup: pub }), /too_large/);
+  const ok = async () => new Response("<p>hello</p>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+  assert.equal((await safeFetchText("https://example.org/a", { fetchFn: ok, lookup: pub })).text, "<p>hello</p>");
+  const binary = async () => new Response("zzz", { status: 200, headers: { "content-type": "application/pdf" } });
+  await assert.rejects(safeFetchText("https://example.org/a", { fetchFn: binary, lookup: pub }), /not_text/);
+});

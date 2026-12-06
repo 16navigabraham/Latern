@@ -5,18 +5,23 @@ import { createNotifier } from "./telegram.js";
 import { loadState, saveState } from "./state.js";
 import { fmt } from "./format.js";
 import { planMarketAlerts, planResultAlerts, planHealth, planDeadline, digestDue } from "./diff.js";
+import { createMeta } from "./meta.js";
+import { createWriter } from "./submit.js";
+import { createTelegram } from "./tg.js";
+import { createAgent, runBot } from "./agent.js";
+import { safeFetchText } from "./safefetch.js";
 
 const cfg = loadConfig();
 const delphi = createDelphi(cfg);
 const notify = createNotifier({ token: cfg.telegramToken, adminId: cfg.adminId });
-let state = loadState(cfg.stateFile);
+const store = { state: loadState(cfg.stateFile), save() { saveState(cfg.stateFile, this.state); } };
 let lastBeat = Date.now();
 let openCount = 0;
 let lastLimits = null;
 let totalSubmissions = null;
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
-const persist = () => saveState(cfg.stateFile, state);
+const persist = () => store.save();
 async function send(alerts) {
   for (const a of alerts) await notify(fmt(a));
 }
@@ -24,8 +29,8 @@ async function send(alerts) {
 async function checkMarkets() {
   try {
     const raw = await delphi.markets();
-    const plan = planMarketAlerts(state, raw, Date.now());
-    state = plan.state;
+    const plan = planMarketAlerts(store.state, raw, Date.now());
+    store.state = plan.state;
     openCount = plan.openCount;
     persist();
     await send(plan.alerts);
@@ -46,8 +51,8 @@ async function checkAccount() {
     lastLimits = await delphi.limits();
     const subs = await delphi.submissions();
     totalSubmissions = subs.length;
-    const plan = planResultAlerts(state, subs);
-    state = plan.state;
+    const plan = planResultAlerts(store.state, subs);
+    store.state = plan.state;
     await send(plan.alerts);
     log(`account: ${subs.length} submission(s), ${plan.alerts.length} result alert(s)`);
   } catch (e) {
@@ -55,25 +60,43 @@ async function checkAccount() {
     reason = e.message;
     log(`account check failed: ${e.message}`);
   }
-  const h = planHealth(state, ok, reason);
-  state = h.state;
+  const h = planHealth(store.state, ok, reason);
+  store.state = h.state;
   persist();
   await send(h.alerts);
 }
 
 async function housekeeping() {
   const now = Date.now();
-  const d = planDeadline(state, now);
-  state = d.state;
-  const day = digestDue(state, now);
+  const d = planDeadline(store.state, now);
+  store.state = d.state;
+  const day = digestDue(store.state, now);
   const alerts = [...d.alerts];
   if (day) {
-    state = { ...state, digestDay: day };
+    store.state = { ...store.state, digestDay: day };
     alerts.push({ type: "digest", open: openCount, left: lastLimits?.submitsLeftThisHour, total: totalSubmissions });
   }
   persist();
   await send(alerts);
 }
+
+// The scout: only runs when Telegram AND the Meta key AND the Delphi key are set. It never submits without your tap.
+const telegramOn = Boolean(cfg.telegramToken && cfg.adminId);
+const tg = telegramOn ? createTelegram({ token: cfg.telegramToken, adminId: cfg.adminId }, fetch, log) : null;
+const meta = cfg.metaKey ? createMeta({ apiKey: cfg.metaKey, model: cfg.metaModel }) : null;
+const agent =
+  tg && cfg.apiKey
+    ? createAgent({
+        cfg,
+        store,
+        delphi,
+        meta,
+        writer: createWriter({ ...cfg, agentModel: cfg.metaModel }),
+        tg,
+        fetchText: (u) => safeFetchText(u),
+        log,
+      })
+    : null;
 
 // A tiny health endpoint for Docker. It reports only that the loop is alive.
 http
@@ -84,11 +107,13 @@ http
   })
   .listen(cfg.healthPort, "127.0.0.1");
 
-log(`Lantern watcher ${cfg.version} starting (telegram ${cfg.telegramToken && cfg.adminId ? "on" : "OFF"}, key ${cfg.apiKey ? "set" : "NOT set"})`);
+log(`Lantern watcher ${cfg.version} starting (telegram ${telegramOn ? "on" : "OFF"}, delphi key ${cfg.apiKey ? "set" : "NOT set"}, scout ${meta && agent ? "ON " + cfg.metaModel : "off"})`);
 
 const tick = async (fn) => {
   try {
     await fn();
+  } catch (e) {
+    log(`task error: ${e.message}`);
   } finally {
     lastBeat = Date.now();
   }
@@ -100,3 +125,18 @@ await tick(housekeeping);
 setInterval(() => tick(checkMarkets), cfg.marketsEverySec * 1000);
 setInterval(() => tick(checkAccount), cfg.accountEverySec * 1000);
 setInterval(() => tick(housekeeping), 60_000);
+
+if (agent) {
+  // commands and Approve/Skip buttons (never awaited: it runs for the life of the process)
+  runBot({ tg, store, handle: (u) => agent.handleUpdate(u), log }).catch((e) => log(`bot stopped: ${e.message}`));
+  if (meta) {
+    setInterval(
+      () =>
+        tick(async () => {
+          const report = await agent.scoutOnce();
+          log(`scout: ${report.replace(/\n/g, " | ")}`);
+        }),
+      cfg.scoutEveryMin * 60_000,
+    );
+  }
+}

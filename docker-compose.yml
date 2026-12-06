@@ -9,9 +9,9 @@ services:
     volumes:
       - lantern_data:/app/data
     # The VM has 1 GB of memory and also runs the claude-tools server and QoreBills.
-    mem_limit: 96m
+    mem_limit: 128m
     environment:
-      NODE_OPTIONS: --max-old-space-size=64
+      NODE_OPTIONS: --max-old-space-size=96
 
 volumes:
   lantern_data:

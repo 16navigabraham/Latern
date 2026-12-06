@@ -1,0 +1,250 @@
+// The scout's workflow: research a market, fact-check the draft, show it to you in Telegram, and submit ONLY if you press Approve.
+import crypto from "node:crypto";
+import { END_AT, lagos, untilText } from "./format.js";
+import { selectCandidates, buildPrompt, parseDraft, composeNote, verifyDraft } from "./scout.js";
+import { decideSubmit, idempotencyKey } from "./submit.js";
+
+const DRAFT_TTL_MS = 12 * 3600_000;
+const clip = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + "…" : String(s));
+
+export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, now = () => Date.now(), log = console.log }) {
+  const st = () => store.state;
+  const save = () => store.save();
+  const today = () => new Date(now()).toISOString().slice(0, 10);
+  const pending = () => Object.values(st().drafts ?? {}).filter((d) => d.status === "pending");
+
+  function inScoutHours() {
+    const h = new Date(now()).getUTCHours();
+    return h >= cfg.scoutFromUtc && h < cfg.scoutToUtc;
+  }
+
+  function expireDrafts() {
+    for (const d of Object.values(st().drafts ?? {})) {
+      if (d.status === "pending" && now() - d.createdAt > DRAFT_TTL_MS) d.status = "expired";
+      // a crash mid-approval must not strand a draft: put it back after 10 minutes (the Idempotency-Key makes a resend safe)
+      if (d.status === "approving" && now() - (d.approvingAt ?? 0) > 10 * 60_000) d.status = "pending";
+    }
+    const ids = Object.keys(st().drafts ?? {});
+    if (ids.length > 60) for (const id of ids.slice(0, ids.length - 60)) delete st().drafts[id];
+  }
+
+  /** Research up to 2 markets. Returns a short report string. */
+  async function scoutOnce({ force = false } = {}) {
+    if (!meta) return "Scout is off: no META_API_KEY is set.";
+    if (now() >= END_AT) return "The competition is closed.";
+    if (st().paused && !force) return "Paused.";
+    if (!force && !inScoutHours()) return "Outside scouting hours.";
+    expireDrafts();
+    if (pending().length >= cfg.maxPending) return `${pending().length} drafts are waiting for you. Approve or skip them first.`;
+    const day = today();
+    st().metaCalls = st().metaCalls ?? {};
+    if ((st().metaCalls[day] ?? 0) >= cfg.metaMaxPerDay) return `Daily research cap (${cfg.metaMaxPerDay}) reached.`;
+
+    let markets;
+    try {
+      markets = await delphi.markets();
+    } catch (e) {
+      return `Could not read the market list (${e.message}).`;
+    }
+    const picks = selectCandidates(markets, st(), now(), { limit: Math.min(2, cfg.maxPending - pending().length) });
+    if (!picks.length) return "No market qualifies right now (open, 20-80% odds, 6h+ before cutoff, slots left).";
+
+    const report = [];
+    for (const m of picks) {
+      if ((st().metaCalls[day] ?? 0) >= cfg.metaMaxPerDay) break;
+      st().scouted = { ...(st().scouted ?? {}), [m.address]: now() };
+      st().metaCalls[day] = (st().metaCalls[day] ?? 0) + 1;
+      save();
+      let res;
+      try {
+        res = await meta.research(buildPrompt(m, day));
+      } catch (e) {
+        report.push(`${clip(m.question, 60)}: research failed (${e.message})`);
+        continue;
+      }
+      const parsed = parseDraft(res.text);
+      if (!parsed.ok) {
+        bump(parsed.reason);
+        report.push(`${clip(m.question, 60)}: ${parsed.reason}`);
+        continue;
+      }
+      const v = await verifyDraft({ draft: parsed.draft, market: m, citations: res.citations, results: res.results, today: day, state: st(), fetchText });
+      if (!v.ok) {
+        bump(v.reason);
+        report.push(`${clip(m.question, 60)}: rejected by the fact-check (${v.reason})`);
+        continue;
+      }
+      await createDraft(m, parsed.draft, v.hash);
+      report.push(`${clip(m.question, 60)}: draft sent to you`);
+    }
+    save();
+    return report.join("\n");
+  }
+
+  function bump(reason) {
+    const key = String(reason).split(":")[0];
+    st().rejects = { ...(st().rejects ?? {}), [key]: (st().rejects?.[key] ?? 0) + 1 };
+    save();
+  }
+
+  async function createDraft(m, d, hash) {
+    const id = crypto.randomBytes(3).toString("hex");
+    const note = composeNote(d);
+    const draft = { id, market: m.address, question: m.question, yes: m.yes, direction: d.direction, link: d.source_url, note, hash, createdAt: now(), status: "pending", key: idempotencyKey(m.address, note) };
+    st().drafts = { ...(st().drafts ?? {}), [id]: draft };
+    st().factHashes = [...(st().factHashes ?? []), hash].slice(-300);
+    const text = `DRAFT ${id}\nMarket: ${clip(m.question, 220)}\nYES odds: ${Math.round((m.yes ?? 0) * 100)}%  |  This evidence points: ${d.direction.toUpperCase()}\nCutoff: ${m.cutoffAt ? lagos(Date.parse(m.cutoffAt)) + " Lagos" : "unknown"}\n\nNOTE THAT WILL BE SUBMITTED:\n${note}\n\nOpen the link and check it yourself before you approve. Approving uses 1 of 3 slots on this market. Expires in 12 hours.`;
+    const sent = await tg.send(text, [[{ text: "Approve and submit", callback_data: `ok:${id}` }, { text: "Skip", callback_data: `no:${id}` }]]);
+    draft.messageId = sent?.message_id ?? null;
+    save();
+  }
+
+  async function approve(draft) {
+    draft.status = "approving";
+    draft.approvingAt = now();
+    save();
+    try {
+      const [terms, entry, limits] = await Promise.all([writer.terms(), writer.entryState(draft.market), delphi.limits()]);
+      const decision = decideSubmit({
+        now: now(),
+        terms,
+        entry,
+        limits,
+        localCount: st().counts?.[draft.market] ?? 0,
+        direction: draft.direction,
+        existingDirection: st().directions?.[draft.market],
+      });
+      if (!decision.ok) {
+        draft.status = decision.reason === "terms_not_accepted" ? "pending" : "blocked";
+        save();
+        return decision.reason === "terms_not_accepted"
+          ? `Not submitted: the terms are not accepted yet. Send /terms, read them, then /accept <version>. The draft stays here.`
+          : `Not submitted: ${decision.reason}.`;
+      }
+      const sub = await writer.submit({ marketAddress: draft.market, note: draft.note, link: draft.link, key: draft.key });
+      st().counts = { ...(st().counts ?? {}), [draft.market]: (st().counts?.[draft.market] ?? 0) + 1 };
+      st().directions = { ...(st().directions ?? {}), [draft.market]: draft.direction };
+      draft.status = "submitted";
+      draft.submissionId = sub?.id ?? null;
+      save();
+      return `Submitted. Submission ${String(sub?.id ?? "").slice(0, 8)} is ${sub?.status ?? "saved"}. I will tell you the verdict when it arrives.`;
+    } catch (e) {
+      // A timeout may still have saved it: the same Idempotency-Key makes pressing Approve again safe.
+      draft.status = "pending";
+      save();
+      return `Submit failed (${e.message}). The draft is still here; you can press Approve again.`;
+    }
+  }
+
+  async function handleCallback(cb) {
+    const [action, id] = String(cb.data ?? "").split(":");
+    const draft = st().drafts?.[id];
+    if (!draft) return tg.answer(cb.id, "That draft no longer exists.");
+    if (draft.status !== "pending") return tg.answer(cb.id, `Already ${draft.status}.`);
+    if (now() - draft.createdAt > DRAFT_TTL_MS) {
+      draft.status = "expired";
+      save();
+      return tg.answer(cb.id, "This draft expired.");
+    }
+    if (action === "no") {
+      draft.status = "skipped";
+      save();
+      await tg.answer(cb.id, "Skipped.");
+      if (draft.messageId) await tg.edit(draft.messageId, `SKIPPED ${draft.id}\n${clip(draft.question, 160)}`);
+      return;
+    }
+    if (action === "ok") {
+      await tg.answer(cb.id, "Checking and submitting...");
+      const result = await approve(draft);
+      if (draft.messageId) await tg.edit(draft.messageId, `${draft.status === "submitted" ? "SUBMITTED" : "DRAFT"} ${draft.id}\n${clip(draft.question, 160)}\n\n${result}`);
+      else await tg.send(result);
+    }
+  }
+
+  async function handleMessage(msg) {
+    const text = String(msg.text ?? "").trim();
+    const [cmd, ...rest] = text.split(/\s+/);
+    switch (cmd.split("@")[0].toLowerCase()) {
+      case "/start":
+      case "/help":
+        return tg.send("Lantern commands:\n/status  what is going on\n/scout  research now\n/drafts  drafts waiting for you\n/pause and /resume  stop or restart scouting\n/terms  show the competition terms\n/accept <version>  accept them after you have read them\n\nNothing is ever submitted unless you press Approve on a draft.");
+      case "/status": {
+        const counts = st().counts ?? {};
+        const used = Object.values(counts).reduce((a, b) => a + b, 0);
+        const rej = Object.entries(st().rejects ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} x${v}`).join(", ") || "none yet";
+        let lim = "unknown";
+        try {
+          const l = await delphi.limits();
+          lim = `${l.submitsLeftThisHour} this hour, tier ${l.standing?.tier ?? "?"}`;
+        } catch (e) {
+          lim = `unreadable (${e.message})`;
+        }
+        return tg.send(`Status\nScout: ${meta ? (st().paused ? "PAUSED" : "on") : "off (no META_API_KEY)"}\nDrafts waiting: ${pending().length}\nSubmissions I sent: ${used} across ${Object.keys(counts).length} market(s) (prizes need 10 across 3+)\nResearch calls today: ${st().metaCalls?.[today()] ?? 0}/${cfg.metaMaxPerDay}\nCommon fact-check rejections: ${rej}\nSlots: ${lim}\nTime left: ${untilText(END_AT - now())} (closes ${lagos(END_AT)} Lagos)`);
+      }
+      case "/pause":
+        st().paused = true;
+        save();
+        return tg.send("Scouting paused.");
+      case "/resume":
+        st().paused = false;
+        save();
+        return tg.send("Scouting resumed.");
+      case "/scout":
+        await tg.send("Researching now. This takes a minute or two.");
+        return tg.send(await scoutOnce({ force: true }));
+      case "/drafts": {
+        const p = pending();
+        return tg.send(p.length ? p.map((d) => `${d.id}: ${clip(d.question, 100)}`).join("\n") : "No drafts waiting.");
+      }
+      case "/terms": {
+        try {
+          const t = await writer.terms();
+          return tg.send(t.acceptedAt ? `The terms (version ${t.version}) are already accepted.` : `Read the evidence terms here:\n${t.url}\n\nIf you have read them and agree, send:\n/accept ${t.version}`);
+        } catch (e) {
+          return tg.send(`Could not read the terms (${e.message}).`);
+        }
+      }
+      case "/accept": {
+        try {
+          const t = await writer.terms();
+          if (t.acceptedAt) return tg.send("Already accepted.");
+          if (rest[0] !== t.version) return tg.send(`Send exactly: /accept ${t.version}\n(only after you have read ${t.url})`);
+          await writer.acceptTerms(t.version);
+          return tg.send(`Terms ${t.version} accepted on your account, because you said so.`);
+        } catch (e) {
+          return tg.send(`Could not accept (${e.message}).`);
+        }
+      }
+      default:
+        return tg.send("Send /help for the commands.");
+    }
+  }
+
+  async function handleUpdate(update) {
+    if (!tg.isAdmin(update)) return; // anyone else is ignored without a reply
+    if (update.callback_query) return handleCallback(update.callback_query);
+    if (update.message?.text) return handleMessage(update.message);
+  }
+
+  return { scoutOnce, handleUpdate, handleCallback, handleMessage, approve, expireDrafts };
+}
+
+/** Long-poll Telegram forever. Offsets are kept in state so a restart never replays old taps. */
+export async function runBot({ tg, store, handle, log = console.log, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), shouldStop = () => false }) {
+  while (!shouldStop()) {
+    const updates = await tg.updates(store.state.tgOffset ?? 0);
+    if (updates === null) {
+      await sleep(5000);
+      continue;
+    }
+    for (const u of updates) {
+      store.state.tgOffset = u.update_id + 1;
+      store.save();
+      try {
+        await handle(u);
+      } catch (e) {
+        log(`update handler error: ${e.message}`);
+      }
+    }
+  }
+}
