@@ -1,0 +1,7 @@
+# Never commit secrets or run output
+.env
+.env.*
+!.env.example
+evidence-log.jsonl
+node_modules/
+*.log

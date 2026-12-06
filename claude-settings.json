@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(cat .env*)",
+      "Bash(less .env*)",
+      "Bash(head .env*)",
+      "Bash(tail .env*)",
+      "Bash(grep * .env*)",
+      "Bash(printenv*)",
+      "Bash(env)",
+      "Bash(echo $DELPHI*)",
+      "Bash(npm run buy-shares:*)",
+      "Bash(npm run sell-shares:*)",
+      "Bash(npm run redeem:*)",
+      "Bash(npm run liquidate:*)",
+      "Bash(npm run token-approval:*)",
+      "Bash(npm run bridge-eth-to-gensyn-mainnet:*)",
+      "Bash(npm run bridge-usdc-to-gensyn-mainnet:*)",
+      "Bash(npm run bridge-eth-to-gensyn-testnet:*)",
+      "Bash(npm run testnet-faucet:*)",
+      "Bash(npm run agent-tui:*)"
+    ]
+  }
+}
