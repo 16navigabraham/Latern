@@ -52,6 +52,17 @@ test("prompt: tells the model what to avoid and requires an exact quote and JSON
   assert.match(p, /Never invent/);
 });
 
+test("prompt: states what pays, and lists facts we already sent so they are not repeated", () => {
+  const m = { question: "Q?", yes: 0.5, cutoffAt: "2026-12-10T00:00:00Z", dataSources: [] };
+  const fresh = buildPrompt(m, "2026-12-07");
+  assert.match(fresh, /WHAT PAYS/);
+  assert.match(fresh, /threshold in the question/);
+  assert.doesNotMatch(fresh, /ALREADY SUBMITTED/);
+  const again = buildPrompt(m, "2026-12-07", ["Entry 42 was updated on 5 December."]);
+  assert.match(again, /ALREADY SUBMITTED THESE FACTS/);
+  assert.match(again, /Entry 42 was updated on 5 December\./);
+});
+
 test("extractJson: finds the object inside prose and fences, copes with braces in strings, rejects junk", () => {
   assert.deepEqual(extractJson('Here:\n```json\n{"a": 1, "b": "x}y"}\n```'), { a: 1, b: "x}y" });
   assert.equal(extractJson("no json here"), null);

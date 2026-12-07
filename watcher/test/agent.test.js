@@ -297,3 +297,28 @@ test("a draft created before this fix (no stored cutoff) can still be re-shown",
   assert.match(calls.sent.at(-1).text, /Cutoff: unknown/);
   assert.ok(calls.sent.at(-1).buttons);
 });
+
+test("what we submitted is remembered (last 3) and fed back into the next research prompt for that market", async () => {
+  const { agent, calls, store } = setup();
+  const s2 = setup();
+  s2.store.state.sent = { "0xaaa": ["An earlier fact we already sent."] };
+  let seen = "";
+  const a = createAgent({
+    cfg: { scoutFromUtc: 5, scoutToUtc: 21, maxPending: 3, metaMaxPerDay: 24 },
+    store: s2.store,
+    delphi: { markets: async () => [market("0xaaa")], limits: async () => ({ submitsLeftThisHour: 5 }) },
+    meta: { research: async (prompt) => { seen = prompt; return { text: '{"found": false}', citations: [], results: [] }; } },
+    writer: { terms: async () => ({ version: "v1", acceptedAt: "x" }), entryState: async () => ({ canSubmit: true, remainingOnMarket: 3 }), submit: async () => ({}), acceptTerms: async () => {} },
+    tg: { ...createTelegram({ token: "T", adminId: ADMIN }, async () => new Response("{}")), send: async () => ({ message_id: 1 }), edit: async () => {}, answer: async () => {} },
+    fetchText: async () => ({ url: SOURCE, text: PAGE }),
+    now: () => NOW,
+    log: () => {},
+  });
+  await a.scoutOnce();
+  assert.match(seen, /An earlier fact we already sent\./);
+  // and approving records the fact
+  await agent.scoutOnce();
+  await agent.handleUpdate(cb(`ok:${draftId(calls)}`));
+  assert.equal(store.state.sent["0xaaa"].length, 1);
+  assert.match(store.state.sent["0xaaa"][0], /entry 42/i);
+});

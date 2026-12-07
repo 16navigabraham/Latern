@@ -71,7 +71,7 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
       const t0 = now();
       log(`scout: researching ${m.address} "${clip(m.question, 80)}"`);
       try {
-        res = await meta.research(buildPrompt(m, day));
+        res = await meta.research(buildPrompt(m, day, st().sent?.[m.address] ?? []));
       } catch (e) {
         log(`scout: research failed for ${m.address}: ${e.message}`);
         report.push(`${clip(m.question, 60)}: research failed (${e.message})`);
@@ -113,7 +113,7 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
   async function createDraft(m, d, hash) {
     const id = crypto.randomBytes(3).toString("hex");
     const note = composeNote(d);
-    const draft = { id, market: m.address, question: m.question, yes: m.yes, cutoffAt: m.cutoffAt, direction: d.direction, link: d.source_url, note, hash, createdAt: now(), status: "pending", key: idempotencyKey(m.address, note) };
+    const draft = { id, market: m.address, question: m.question, yes: m.yes, cutoffAt: m.cutoffAt, fact: d.fact, direction: d.direction, link: d.source_url, note, hash, createdAt: now(), status: "pending", key: idempotencyKey(m.address, note) };
     st().drafts = { ...(st().drafts ?? {}), [id]: draft };
     st().factHashes = [...(st().factHashes ?? []), hash].slice(-300);
     const sent = await tg.send(draftText(draft), draftButtons(id));
@@ -146,6 +146,7 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
       const sub = await writer.submit({ marketAddress: draft.market, note: draft.note, link: draft.link, key: draft.key });
       st().counts = { ...(st().counts ?? {}), [draft.market]: (st().counts?.[draft.market] ?? 0) + 1 };
       st().directions = { ...(st().directions ?? {}), [draft.market]: draft.direction };
+      st().sent = { ...(st().sent ?? {}), [draft.market]: [...(st().sent?.[draft.market] ?? []), clip(draft.fact ?? draft.note, 220)].slice(-3) };
       draft.status = "submitted";
       draft.submissionId = sub?.id ?? null;
       save();

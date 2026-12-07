@@ -38,13 +38,18 @@ export function selectCandidates(rawMarkets, state, now, { limit = 2, cooldownMs
     .map((c) => ({ ...c.norm, dataSources: Array.isArray(c.raw.dataSources) ? c.raw.dataSources.map(String) : [] }));
 }
 
-export function buildPrompt(m, today) {
+export function buildPrompt(m, today, previous = []) {
+  const already = previous.length
+    ? `\nWE ALREADY SUBMITTED THESE FACTS ON THIS MARKET (do NOT repeat, rephrase or restate them; find a genuinely different fact or answer found:false):\n${previous.map((p) => `- ${p}`).join("\n")}\n`
+    : "";
   return `You research evidence for a prediction market. Today is ${today} (UTC).
 
 MARKET QUESTION: ${m.question}
 Current YES probability: ${Math.round((m.yes ?? 0.5) * 100)}%.
 Evidence cutoff: ${m.cutoffAt ?? "unknown"}.
 Sources the forecaster ALREADY reads (do NOT use or repeat these): ${m.dataSources.length ? m.dataSources.join(", ") : "none listed"}.
+${already}
+WHAT PAYS: a fact only earns a reward if it MOVES the forecast. Generic background, definitions, how a data series works, or restating the question earn nothing. Prefer a fresh official reading compared directly with the threshold in the question (how far above or below it is, and what would have to change), a status change on a primary record, or a calculation on official data with the inputs shown.
 
 TASK: Use web search to find ONE specific, dated, checkable fact that bears on how this question resolves and that is NOT widely reported. Good: a figure or status from a primary record (a regulator, statistics office, court docket, official gazette, company filing, release tracker), a calculation on official data, local or niche sources. Bad: widely reported news, a scheduled event everyone knows, opinion, other prediction markets or bookmaker odds, "nothing has changed".
 

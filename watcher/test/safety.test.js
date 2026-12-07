@@ -80,9 +80,13 @@ test("formatting: USDC amounts and Lagos time", () => {
   assert.equal(lagos(Date.parse("2026-12-11T17:00:00Z")), "11 Dec 18:00");
 });
 
-test("a result message shows verdict, reward and zero-pay reason", () => {
-  const text = fmt({ type: "result", submission: { id: "abcdef123456", status: "judged", markets: [{ verdict: "accepted", bounty: { amount: "0", state: "none" }, zeroPayReason: "below_minimum", reason: "Moved the forecast too little." }] } });
+test("a result message shows what you sent, the verdict, the reward and a plain-language zero-pay reason", () => {
+  const text = fmt({ type: "result", submission: { id: "abcdef123456", status: "judged", note: "As of 2026-12-05: entry 42 is active.", markets: [{ verdict: "accepted", bounty: { amount: "0", state: "none" }, zeroPayReason: "below_minimum", settlementUpTo: "2500000", reason: "Moved the forecast too little." }] } });
   assert.match(text, /abcdef12/);
-  assert.match(text, /below_minimum/);
+  assert.match(text, /You sent: As of 2026-12-05/);
+  assert.match(text, /moved the forecast too little to pay/);
+  assert.match(text, /Do not resend/);
+  assert.match(text, /Can still earn up to 2\.5 USDC/);
   assert.match(text, /accepted/);
+  assert.doesNotMatch(fmt({ type: "result", submission: { id: "z", status: "judged", markets: [{ verdict: "accepted", settlementUpTo: "0" }] } }), /Can still earn/);
 });

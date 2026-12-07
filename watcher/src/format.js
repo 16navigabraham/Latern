@@ -40,6 +40,12 @@ export function marketLine(m) {
   return `${clip(m.question, 200)}\nYES odds ${pct(m.yes)}${band}\n${m.address}`;
 }
 
+const ZERO_PAY = {
+  below_minimum: "Accepted, but it moved the forecast too little to pay. Do not resend it: find a different fact or market.",
+  daily_cap: "Accepted, but your daily reward cap was reached. Slow down.",
+  pot_empty: "Accepted, but this market's reward pot is empty. Pick another market.",
+};
+
 export function fmt(alert, now = Date.now()) {
   switch (alert.type) {
     case "first_run":
@@ -51,10 +57,12 @@ export function fmt(alert, now = Date.now()) {
     case "result": {
       const lines = (alert.submission.markets ?? []).map((l) => {
         const b = l.bounty ? `${usdc(l.bounty.amount)} USDC (${l.bounty.state})` : "no reward";
-        const extra = l.zeroPayReason ? `, ${l.zeroPayReason}` : "";
-        return `- ${l.verdict ?? "no verdict"}: ${b}${extra}${l.reason ? `\n  ${clip(l.reason, 160)}` : ""}`;
+        const why = l.zeroPayReason ? `\n  ${ZERO_PAY[l.zeroPayReason] ?? l.zeroPayReason}` : "";
+        const later = l.settlementUpTo && l.settlementUpTo !== "0" ? `\n  Can still earn up to ${usdc(l.settlementUpTo)} USDC when the market settles.` : "";
+        return `- ${l.verdict ?? "no verdict"}: ${b}${why}${later}${l.reason ? `\n  Judge: ${clip(l.reason, 160)}` : ""}`;
       });
-      return `RESULT: submission ${alert.submission.id.slice(0, 8)} is ${alert.submission.status}\n${lines.join("\n") || "(no market lines)"}`;
+      const note = alert.submission.note ? `\nYou sent: ${clip(String(alert.submission.note).replace(/\s+/g, " "), 200)}` : "";
+      return `RESULT: submission ${alert.submission.id.slice(0, 8)} is ${alert.submission.status}${note}\n${lines.join("\n") || "(no market lines)"}`;
     }
     case "health_down":
       return `PROBLEM: the Delphi API has failed ${alert.count} checks in a row (${alert.reason}).\n404 usually means the wallet is not registered on DoraHacks yet (or under 30 min ago). 401 or 403 means a key or wallet-account problem. Do not regenerate the key unless the docs say so.`;
