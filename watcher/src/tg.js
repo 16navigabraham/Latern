@@ -37,6 +37,8 @@ export function createTelegram({ token, adminId }, fetchFn = fetch, log = consol
         disable_web_page_preview: true,
         ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}),
       }),
+    // registers the "/" menu that Telegram shows when you type a slash
+    setCommands: (commands) => call("setMyCommands", { commands }),
     answer: (callbackId, text) => call("answerCallbackQuery", { callback_query_id: callbackId, text: String(text ?? "").slice(0, 190) }),
     updates: (offset) => call("getUpdates", { offset, timeout: 25, allowed_updates: ["message", "callback_query"] }, 40_000),
     isAdmin: (update) => {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createDelphi, DelphiError } from "../src/delphi.js";
 import { createNotifier } from "../src/telegram.js";
 import { fmt, usdc, lagos } from "../src/format.js";
+import { createTelegram } from "../src/tg.js";
 
 const KEY = "SECRETKEY_abcdef0123456789";
 const cfg = { apiKey: KEY, evidenceUrl: "https://delphi.fyi/v1", siteUrl: "https://competition.delphi.fyi", agentId: "Lantern" };
@@ -89,4 +90,12 @@ test("a result message shows what you sent, the verdict, the reward and a plain-
   assert.match(text, /Can still earn up to 2\.5 USDC/);
   assert.match(text, /accepted/);
   assert.doesNotMatch(fmt({ type: "result", submission: { id: "z", status: "judged", markets: [{ verdict: "accepted", settlementUpTo: "0" }] } }), /Can still earn/);
+});
+
+test("telegram: registers the slash-command menu, only through the bot token's own API", async () => {
+  const r = recorder(() => json({ ok: true, result: true }));
+  const tg = createTelegram({ token: "TOK", adminId: "42" }, r.fn, () => {});
+  await tg.setCommands([{ command: "status", description: "What is going on" }]);
+  assert.equal(r.calls[0].url, "https://api.telegram.org/botTOK/setMyCommands");
+  assert.deepEqual(JSON.parse(r.calls[0].init.body), { commands: [{ command: "status", description: "What is going on" }] });
 });

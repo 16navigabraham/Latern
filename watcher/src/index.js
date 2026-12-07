@@ -127,6 +127,17 @@ setInterval(() => tick(checkAccount), cfg.accountEverySec * 1000);
 setInterval(() => tick(housekeeping), 60_000);
 
 if (agent) {
+  // so the "/" menu shows the commands in Telegram (not awaited; a failure is only logged)
+  tg.setCommands([
+    { command: "status", description: "What is going on, and progress toward 10 submissions" },
+    { command: "scout", description: "Research a market now" },
+    { command: "drafts", description: "Show drafts waiting for you, with buttons" },
+    { command: "pause", description: "Pause scouting" },
+    { command: "resume", description: "Resume scouting" },
+    { command: "terms", description: "Show the competition terms" },
+    { command: "accept", description: "Accept the terms: /accept <version>" },
+    { command: "help", description: "List the commands" },
+  ]);
   // commands and Approve/Skip buttons (never awaited: it runs for the life of the process)
   runBot({ tg, store, handle: (u) => agent.handleUpdate(u), log }).catch((e) => log(`bot stopped: ${e.message}`));
   if (meta) {
