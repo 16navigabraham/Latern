@@ -332,3 +332,12 @@ test("every draft shows a plain checklist and a suggestion above the note", asyn
   assert.match(t, /Hints only/);
   assert.ok(t.indexOf("QUICK CHECK") < t.indexOf("NOTE THAT WILL BE SUBMITTED"));
 });
+
+test("/market shows the fields and raw data of one open market, skipping closed ones", async () => {
+  const { agent, calls } = setup({ markets: [market("0xclosed", { evidenceOpen: false }), market("0xopen", { resolutionCriteria: "Resolves YES if REData shows 33000 or more." })] });
+  await agent.handleUpdate(msg("/market"));
+  const t = calls.sent.at(-1).text;
+  assert.match(t, /Fields: .*resolutionCriteria/);
+  assert.match(t, /0xopen/);
+  assert.doesNotMatch(t, /0xclosed/);
+});

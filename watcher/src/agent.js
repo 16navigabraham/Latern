@@ -198,7 +198,7 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
     switch (cmd.split("@")[0].toLowerCase()) {
       case "/start":
       case "/help":
-        return tg.send("Lantern commands:\n/status  what is going on\n/scout  research now\n/drafts  show the drafts waiting for you again, with their buttons\n/pause and /resume  stop or restart scouting\n/terms  show the competition terms\n/accept <version>  accept them after you have read them\n\nNothing is ever submitted unless you press Approve on a draft.");
+        return tg.send("Lantern commands:\n/status  what is going on\n/scout  research now\n/drafts  show the drafts waiting for you again, with their buttons\n/market  show the raw data for one open market\n/pause and /resume  stop or restart scouting\n/terms  show the competition terms\n/accept <version>  accept them after you have read them\n\nNothing is ever submitted unless you press Approve on a draft.");
       case "/status": {
         const counts = st().counts ?? {};
         const used = Object.values(counts).reduce((a, b) => a + b, 0);
@@ -211,6 +211,19 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
           lim = `unreadable (${e.message})`;
         }
         return tg.send(`Status\nScout: ${meta ? (st().paused ? "PAUSED" : "on") : "off (no META_API_KEY)"}\nDrafts waiting: ${pending().length}\nSubmissions I sent: ${used} across ${Object.keys(counts).length} market(s) (prizes need 10 across 3+)\nResearch calls today: ${st().metaCalls?.[today()] ?? 0}/${cfg.metaMaxPerDay}\nCommon fact-check rejections: ${rej}\nSlots: ${lim}\nTime left: ${untilText(END_AT - now())} (closes ${lagos(END_AT)} Lagos)`);
+      }
+      case "/market": {
+        // shows what the competition list really contains for one open market (public data), so the research prompt can use every useful field
+        try {
+          const all = await delphi.markets();
+          const open = all.find((m) => (typeof m.evidenceOpen === "boolean" ? m.evidenceOpen : true));
+          if (!open) return tg.send("No open market in the list right now.");
+          const keys = Object.keys(open).join(", ");
+          const raw = JSON.stringify(open, null, 1);
+          return tg.send(`One open market, as the competition list gives it.\nFields: ${keys}\n\n${raw.length > 3000 ? raw.slice(0, 3000) + "\n...(cut)" : raw}`);
+        } catch (e) {
+          return tg.send(`Could not read the market list (${e.message}).`);
+        }
       }
       case "/pause":
         st().paused = true;

@@ -132,6 +132,7 @@ if (agent) {
     { command: "status", description: "What is going on, and progress toward 10 submissions" },
     { command: "scout", description: "Research a market now" },
     { command: "drafts", description: "Show drafts waiting for you, with buttons" },
+    { command: "market", description: "Show raw data for one open market" },
     { command: "pause", description: "Pause scouting" },
     { command: "resume", description: "Resume scouting" },
     { command: "terms", description: "Show the competition terms" },

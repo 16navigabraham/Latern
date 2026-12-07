@@ -59,7 +59,7 @@ export function fmt(alert, now = Date.now()) {
         const b = l.bounty ? `${usdc(l.bounty.amount)} USDC (${l.bounty.state})` : "no reward";
         const why = l.zeroPayReason ? `\n  ${ZERO_PAY[l.zeroPayReason] ?? l.zeroPayReason}` : "";
         const later = l.settlementUpTo && l.settlementUpTo !== "0" ? `\n  Can still earn up to ${usdc(l.settlementUpTo)} USDC when the market settles.` : "";
-        return `- ${l.verdict ?? "no verdict"}: ${b}${why}${later}${l.reason ? `\n  Judge: ${clip(l.reason, 160)}` : ""}`;
+        return `- ${l.verdict ?? "no verdict"}: ${b}${why}${later}${l.reason ? `\n  Judge: ${clip(l.reason, 700)}` : ""}`;
       });
       const note = alert.submission.note ? `\nYou sent: ${clip(String(alert.submission.note).replace(/\s+/g, " "), 200)}` : "";
       return `RESULT: submission ${alert.submission.id.slice(0, 8)} is ${alert.submission.status}${note}\n${lines.join("\n") || "(no market lines)"}`;
