@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { normalizeMarket } from "./diff.js";
 import { htmlToText, quoteInText } from "./html.js";
 
-export const MIN_HOURS_LEFT = 6;
+export const MIN_HOURS_LEFT = 2;
 export const MAX_PER_MARKET = 3;
 export const MIN_POT_BASE = 1_000_000; // 1 USDC left in the judgement pot
 

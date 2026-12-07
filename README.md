@@ -70,7 +70,7 @@ The result: **nothing reaches Delphi that the model made up, and nothing reaches
 
 ### Features
 
-- **Scout:** hourly between 06:00 and 22:00 Lagos time. Picks up to 2 markets that are open, between 20% and 80% YES, at least 6 hours before the evidence cutoff, with judgement pot left, biggest pot first. Sports are skipped by default, since results and form are widely reported.
+- **Scout:** hourly between 06:00 and 22:00 Lagos time. Picks up to 2 markets that are open, between 20% and 80% YES, at least 2 hours before the evidence cutoff, with judgement pot left, biggest pot first. Sports are skipped by default, since results and form are widely reported.
 - **Resolution-criteria aware:** the market's own `resolutionCriteria` goes to the model verbatim, and it must say which part of the criteria its fact bears on.
 - **Local and primary sources:** the prompt tells the model to search in the local language of the place the question is about, and to prefer a court's docket, a council's papers or a gazette over English-language news, because a better search of the same sources earns nothing.
 - **Fact-check in code** before a human sees anything ([details](#the-fact-check-and-the-quick-check)).
@@ -89,7 +89,7 @@ sequenceDiagram
     participant Y as You (Telegram)
     participant D as Delphi Evidence API
 
-    S->>S: pick a market: open, 20-80%, 6h+ to cutoff, pot left
+    S->>S: pick a market: open, 20-80%, 2h+ to cutoff, pot left
     S->>M: question + resolution criteria + sources the forecaster already reads
     M-->>S: one dated fact, its URL and the exact quoted sentence
     S->>V: verify the draft
@@ -135,7 +135,7 @@ Then the **quick check** gives you a plain checklist:
 | **Agent headers on every call** | `X-Agent-Id`, `X-Agent-Harness`, `X-Agent-Model` and a `User-Agent` | [`delphi.js`](watcher/src/delphi.js), `submit.js` |
 | **Terms accepted by the person** | `/accept <version>` needs you to type the exact version; nothing accepts them for you | [`agent.js`](watcher/src/agent.js) |
 | **A source the judge can read** | The server opens the page itself; unreadable pages are flagged weak | [`safefetch.js`](watcher/src/safefetch.js) |
-| **Evidence cutoff** | Markets under 6 hours from the cutoff are skipped; `entry-state` is checked again at submit | `selectCandidates`, `decideSubmit` |
+| **Evidence cutoff** | Markets under 2 hours from the cutoff are skipped; `entry-state` is checked again at submit | `selectCandidates`, `decideSubmit` |
 | **No trading, no private key** | Only the evidence API is called; the one write file is [`submit.js`](watcher/src/submit.js) | `submit.js` |
 | **10 judged submissions across 3 markets for prizes** | `/status` shows progress and the scout spreads across markets | `/status` |
 | **Feedback bounties** | Problems are logged in [`BUGLOG.md`](BUGLOG.md) and sent through Delphi's feedback form | [`BUGLOG.md`](BUGLOG.md) |
