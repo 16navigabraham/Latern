@@ -28,7 +28,7 @@ const hostOf = (u) => {
 };
 
 /** Which markets to research next: open, odds 20-80%, at least 6h before the cutoff, slots left, not scouted lately. */
-export function selectCandidates(rawMarkets, state, now, { limit = 2, cooldownMs = 12 * 3600_000, skipCategories = [] } = {}) {
+export function selectCandidates(rawMarkets, state, now, { limit = 2, cooldownMs = 6 * 3600_000, skipCategories = [] } = {}) {
   const counts = state.counts ?? {};
   const scouted = state.scouted ?? {};
   return rawMarkets
@@ -76,6 +76,8 @@ THE FACT MUST BE ABOUT THIS EVENT ITSELF. The quoted sentence should itself ment
 WHAT PAYS: a fact only earns a reward if it MOVES the forecast. Generic background, definitions, how a data series works, or restating the question earn nothing. Prefer a fresh official reading compared directly with the threshold in the question (how far above or below it is, and what would have to change), a status change on a primary record, or a calculation on official data with the inputs shown.
 
 TASK: Use web search to find ONE specific, dated, checkable fact that bears on how this question resolves and that is NOT widely reported. Good: a figure or status from a primary record (a regulator, statistics office, court docket, official gazette, company filing, release tracker), a calculation on official data, local or niche sources. Bad: widely reported news, a scheduled event everyone knows, opinion, other prediction markets or bookmaker odds, "nothing has changed", and ANY current standing, league table, score, ranking, price, poll average or reading that anyone can look up on the market's own listed source: all of those are already priced in.
+
+NOT ACCEPTED AS A SOURCE: blogs, auction or event guides, previews, newsletters, aggregators and opinion pieces, and anything that is a hypothetical or "if X then Y" calculation on public rules (for example applying a published fee schedule to an imagined price). Those are already priced in. Use only the primary record or the originating body itself: a court, regulator, council, registry, statistics office, company filing, official gazette, or the auction house's own catalogue notice.
 
 WHERE TO LOOK: the forecaster already reads English-language news and the sources listed above, so a better search of the same places earns nothing. Search in the local language of the place or body the question is about (for example German for a German court, French for Quebec, Spanish for Spain) and prefer regional or primary sources (a court's own docket, a local council's papers, a regional authority's data portal, an official gazette, a local-language outlet) over English-language aggregators and big news sites. The page must still open in a normal browser without a login, so the judge can read it.
 
@@ -226,6 +228,7 @@ export function rateDraft({ note, fact, link, question, weak, quote }, today) {
     const flat = text.replace(/,/g, "");
     checks.push(nums.some((n) => flat.includes(n)) ? { ok: true, text: `Mentions the number in the question (${nums.find((n) => flat.includes(n))})` } : { ok: false, text: `Never mentions the number in the question (${nums[0]}), so it may not bear on the threshold` });
   }
+  if (/\bhypothetical(ly)?\b|\bif (it|the|this|[a-z]+) [a-z' ]{0,40}(hammer|sell|sold|reach|rise|fall|win)s?\b/i.test(text)) checks.push({ ok: false, text: "Reads as a hypothetical calculation on public rules, not a fact about the event itself" });
   const host = hostOf(link);
   checks.push(host && OFFICIAL.test(host) ? { ok: true, text: `Official-looking source (${host})` } : { ok: false, text: `Source (${host ?? "unknown"}) is not clearly an official record` });
   const good = checks.filter((c) => c.ok).length;

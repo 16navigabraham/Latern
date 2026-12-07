@@ -271,3 +271,14 @@ test("prompt: pushes the model towards local-language, regional and primary sour
   assert.match(p, /regional or primary sources/);
   assert.match(p, /without a login/);
 });
+
+test("rateDraft: a hypothetical calculation on public rules is flagged", () => {
+  const r = rateDraft({ note: "As of 2026-12-06: if the Turner hammered at £50 million the premium adds £8.01 million.\nQuoted from the source: \"If the Turner hypothetically hammered at £50 million, the premium is £8.01 million\"\n", fact: "premium on a hypothetical hammer", link: "https://example.com/guide", question: "Will Turner sell for £55M or more?" }, "2026-12-07");
+  assert.ok(r.checks.some((c) => !c.ok && /hypothetical/.test(c.text)));
+  assert.match(r.verdict, /skip/);
+});
+
+test("buildPrompt: blogs, guides and hypothetical calculations are not accepted sources", () => {
+  const p = buildPrompt({ question: "Q?", yes: 0.5, cutoffAt: "x", dataSources: [] }, "2026-12-07");
+  assert.match(p, /NOT ACCEPTED AS A SOURCE/);
+});

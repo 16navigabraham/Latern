@@ -18,7 +18,7 @@ export function loadConfig(env = process.env) {
     scoutFromUtc: num(env.SCOUT_FROM_UTC, 5), // 06:00 Lagos
     scoutToUtc: num(env.SCOUT_TO_UTC, 21), // 22:00 Lagos
     maxPending: num(env.MAX_PENDING_DRAFTS, 3),
-    metaMaxPerDay: num(env.META_MAX_CALLS_PER_DAY, 24),
+    metaMaxPerDay: num(env.META_MAX_CALLS_PER_DAY, 36),
     // sports facts (form, results) are widely reported and almost always priced in: skipped by default
     scoutSkipCategories: String(env.SCOUT_SKIP_CATEGORIES ?? "sport").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
     version: env.DEPLOY_SHA ? String(env.DEPLOY_SHA).slice(0, 7) : "dev",
