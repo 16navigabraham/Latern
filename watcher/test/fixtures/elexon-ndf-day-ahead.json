@@ -1,0 +1,37 @@
+{
+ "metadata": {
+  "datasets": [
+   "NDF",
+   "TSDF"
+  ]
+ },
+ "data": [
+  {
+   "startTime": "2026-12-08T17:00:00Z",
+   "settlementDate": "2026-12-08",
+   "settlementPeriod": 35,
+   "boundary": "N",
+   "publishTime": "2026-12-07T08:45:00Z",
+   "transmissionSystemDemand": 41150,
+   "nationalDemand": 40550
+  },
+  {
+   "startTime": "2026-12-08T17:30:00Z",
+   "settlementDate": "2026-12-08",
+   "settlementPeriod": 36,
+   "boundary": "N",
+   "publishTime": "2026-12-07T08:45:00Z",
+   "transmissionSystemDemand": 41118,
+   "nationalDemand": 40518
+  },
+  {
+   "startTime": "2026-12-08T18:00:00Z",
+   "settlementDate": "2026-12-08",
+   "settlementPeriod": 37,
+   "boundary": "N",
+   "publishTime": "2026-12-07T08:45:00Z",
+   "transmissionSystemDemand": 40799,
+   "nationalDemand": 40199
+  }
+ ]
+}

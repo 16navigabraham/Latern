@@ -50,5 +50,6 @@ Lantern was built **AI-native**: Adebanjo Abraham led the project as product own
 |---|---|
 | Claude Code (Anthropic) | AI engineering pair: research, design, code, tests, deployment |
 | Meta Muse Spark API (at runtime) | Research with web search, producing one candidate fact per run |
+| No model (data scout) | For live official-data markets, plain code fetches the figures and writes the note, so the AI cannot invent them |
 | Pillow (Python) | Generating the logo and the cover image from a script |
 | GitHub Actions, Docker, Node.js | CI, deployment and runtime |

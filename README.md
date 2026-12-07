@@ -21,7 +21,7 @@ Built for the [Delphi Agent Competition](https://dorahacks.io/hackathon/delphi-a
 | Research model | Meta **Muse Spark 1.3** with the built-in `web_search` tool (Responses API) |
 | Control | Telegram: your chat only, with Approve / Skip buttons on every draft |
 | Runs on | A small Oracle Cloud VM (Node 22, no dependencies, one 128 MB Docker container), deployed by GitHub Actions |
-| Tests | 73 automated tests, on every push in [CI](.github/workflows/ci.yml) |
+| Tests | 92 automated tests, on every push in [CI](.github/workflows/ci.yml) |
 | Docs | [How a submission is made](#how-a-submission-is-made) · [Security model](#security-model) · [AI usage](AI_USAGE.md) |
 | Licence | MIT |
 
@@ -173,6 +173,7 @@ flowchart LR
 | Module | Role |
 |---|---|
 | [`scout.js`](watcher/src/scout.js) | Picks markets, builds the prompt, parses the answer, fact-checks it, rates it |
+| [`datascout.js`](watcher/src/datascout.js) | Data scout: fetches official data itself, compares it with the question's threshold and writes the note in code |
 | [`meta.js`](watcher/src/meta.js) | Meta Responses API client with the `web_search` tool |
 | [`safefetch.js`](watcher/src/safefetch.js) | Fetches pages: public addresses only, redirects re-checked, size and time capped |
 | [`agent.js`](watcher/src/agent.js) | The draft, approve and command workflow |
@@ -180,6 +181,17 @@ flowchart LR
 | [`delphi.js`](watcher/src/delphi.js) | A read-only Delphi client (GET only) |
 | [`diff.js`](watcher/src/diff.js), [`format.js`](watcher/src/format.js) | What changed since last time, and the alert messages |
 | [`tg.js`](watcher/src/tg.js), [`telegram.js`](watcher/src/telegram.js) | Telegram: buttons, commands, and plain alerts |
+
+## Data scout
+
+Some markets resolve on a live official reading (a river gauge, grid demand). The model's web search cannot open those live data pages, so every model draft for them fails the fact-check. For these markets **Lantern's own code** fetches the official data, compares it with the threshold in the question and writes the note itself, so nothing can be invented. The draft then goes through the same quick check, Telegram Approve/Skip and submit gate as any other. Nothing here calls the model or uses the daily research cap, and the draft in Telegram says which source produced it.
+
+| Source (in [`datascout.js`](watcher/src/datascout.js)) | Matches | Evidence it writes |
+|---|---|---|
+| NWS NWPS river gauge (`api.water.noaa.gov`) | "gauge XXXX0 ... ft" questions | The official **forecast** stage at the target hour (not the observed reading the listed page shows) against the threshold |
+| Elexon Insights (`data.elexon.co.uk`) | "Elexon ... INDO ... MW" questions | The day-ahead **national demand forecast** for the settlement period against the threshold, plus the latest INDO outturn as context |
+
+Rules, all in code and tested: the figure, its issue time, the source URL and the gap to the threshold come straight from the API response; YES/NO is computed from the numbers; **no draft** if the forecast was issued more than 12 hours ago, the target time has passed, the value is within a small margin of the threshold (0.2 ft, 500 MW), the data is missing, or the fetch fails. A forecast is preferred over the current reading, and a bare restatement of the listed page's current number is never submitted. Fetching uses [`safeFetchJson`](watcher/src/safefetch.js): https only, an allow-list of hosts, no redirects, JSON only, 3 MB and 15 seconds at most. If a market matches a data source and it gives no draft, the model is not tried for it. Spain's REE REData is not covered: its API blocks automated clients from the VM's network, so no parser could be verified.
 
 ## Telegram commands
 
@@ -240,7 +252,7 @@ cd watcher && npm test
 ```text
 watcher/
   src/            the service (agent, scout, submit, safe fetch, Meta and Telegram clients)
-  test/           73 automated tests
+  test/           92 automated tests
   Dockerfile      Node 22, no dependencies
 deploy/update.sh  rebuilds and restarts the container, waits for a healthy check
 docker-compose.yml

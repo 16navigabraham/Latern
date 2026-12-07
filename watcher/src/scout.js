@@ -28,7 +28,7 @@ const hostOf = (u) => {
 };
 
 /** Which markets to research next: open, odds 20-80%, at least 6h before the cutoff, slots left, not scouted lately. */
-export function selectCandidates(rawMarkets, state, now, { limit = 2, cooldownMs = 6 * 3600_000, skipCategories = [] } = {}) {
+export function selectCandidates(rawMarkets, state, now, { limit = 2, cooldownMs = 6 * 3600_000, skipCategories = [], minYes = 0.2, maxYes = 0.8 } = {}) {
   const counts = state.counts ?? {};
   const scouted = state.scouted ?? {};
   return rawMarkets
@@ -39,7 +39,7 @@ export function selectCandidates(rawMarkets, state, now, { limit = 2, cooldownMs
       if (skipCategories.some((c) => cat.includes(c))) return false;
       // games and matches (chess, esports) are played in public and widely reported: priced in
       if (/\b(chess|esports?|speed chess|grandmaster)\b/i.test(String(raw.question ?? ""))) return false;
-      if (typeof norm.yes !== "number" || norm.yes < 0.2 || norm.yes > 0.8) return false;
+      if (typeof norm.yes !== "number" || norm.yes < minYes || norm.yes > maxYes) return false;
       if (norm.potJudgement !== null && norm.potJudgement < MIN_POT_BASE) return false; // an empty pot pays nothing
       if (norm.cutoffAt && Date.parse(norm.cutoffAt) - now < MIN_HOURS_LEFT * 3600_000) return false;
       if ((counts[norm.address] ?? 0) >= MAX_PER_MARKET) return false;
@@ -146,6 +146,18 @@ export function composeNote(d) {
 
 export const factHash = (marketAddress, fact) => crypto.createHash("sha256").update(`${marketAddress}|${fact.toLowerCase().replace(/\s+/g, " ")}`).digest("hex").slice(0, 16);
 
+/** Rules shared by every draft, whoever wrote it: not a listed page, a clear direction, not both sides, not a repeat. */
+export function precheckDraft({ draft, market, state }) {
+  // the exact pages the forecaster already reads are priced in; a newer page from the same publisher is a different fact
+  if ((market.dataSources ?? []).some((s) => samePage(s, draft.source_url))) return { ok: false, reason: "source_already_listed_for_market" };
+  const existing = state.directions?.[market.address];
+  if (draft.direction === "unclear") return { ok: false, reason: "direction_unclear" };
+  if (existing && existing !== draft.direction) return { ok: false, reason: "would_submit_both_sides" };
+  const hash = factHash(market.address, draft.fact);
+  if ((state.factHashes ?? []).includes(hash)) return { ok: false, reason: "already_drafted" };
+  return { ok: true, hash };
+}
+
 /**
  * The gate every draft must pass before it reaches you:
  * the model really retrieved the page, the page is not one the forecaster already reads, we can fetch it
@@ -157,13 +169,9 @@ export async function verifyDraft({ draft, market, citations, results, today, st
   if (draft.date > today) return { ok: false, reason: "date_in_future" };
   const host = hostOf(draft.source_url);
   if (!host) return { ok: false, reason: "bad_source_url" };
-  // the exact pages the forecaster already reads are priced in; a newer page from the same publisher is a different fact
-  if ((market.dataSources ?? []).some((s) => samePage(s, draft.source_url))) return { ok: false, reason: "source_already_listed_for_market" };
-  const existing = state.directions?.[market.address];
-  if (draft.direction === "unclear") return { ok: false, reason: "direction_unclear" };
-  if (existing && existing !== draft.direction) return { ok: false, reason: "would_submit_both_sides" };
-  const hash = factHash(market.address, draft.fact);
-  if ((state.factHashes ?? []).includes(hash)) return { ok: false, reason: "already_drafted" };
+  const pre = precheckDraft({ draft, market, state });
+  if (!pre.ok) return pre;
+  const hash = pre.hash;
   let page;
   try {
     page = await fetchText(draft.source_url);

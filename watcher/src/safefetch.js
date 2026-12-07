@@ -76,3 +76,29 @@ export async function safeFetchText(raw, { fetchFn = fetch, lookup = dns.lookup,
   }
   throw new Error("too_many_redirects");
 }
+
+const MAX_JSON_BYTES = 3_000_000;
+
+/**
+ * Fetches a JSON document from an official data API. Stricter than safeFetchText: https only, the host must be on the
+ * caller's allow-list, redirects are refused (an API that redirects is not the endpoint we tested), size and time capped.
+ */
+export async function safeFetchJson(raw, { allowHosts, fetchFn = fetch, lookup = dns.lookup, timeoutMs = 15_000 } = {}) {
+  const u = await assertPublicUrl(raw, lookup);
+  if (u.protocol !== "https:") throw new Error("bad_scheme");
+  if (!allowHosts || !allowHosts.has(u.hostname.toLowerCase())) throw new Error("host_not_allowed");
+  const res = await fetchFn(u.toString(), {
+    redirect: "manual",
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { "User-Agent": "lantern-watcher/1.0 (evidence research)", Accept: "application/json" },
+  });
+  if (!res.ok) throw new Error(`http_${res.status}`);
+  if (!/json/i.test(res.headers.get("content-type") ?? "")) throw new Error("not_json");
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.length > MAX_JSON_BYTES) throw new Error("too_large");
+  try {
+    return JSON.parse(new TextDecoder("utf-8").decode(buf));
+  } catch {
+    throw new Error("bad_json");
+  }
+}

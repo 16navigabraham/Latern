@@ -10,6 +10,7 @@ import { createWriter } from "./submit.js";
 import { createTelegram } from "./tg.js";
 import { createAgent, runBot } from "./agent.js";
 import { safeFetchText } from "./safefetch.js";
+import { fetchOfficialJson } from "./datascout.js";
 
 const cfg = loadConfig();
 const delphi = createDelphi(cfg);
@@ -94,6 +95,7 @@ const agent =
         writer: createWriter({ ...cfg, agentModel: cfg.metaModel }),
         tg,
         fetchText: (u) => safeFetchText(u),
+        fetchJson: (u) => fetchOfficialJson(u),
         log,
       })
     : null;
@@ -107,7 +109,7 @@ http
   })
   .listen(cfg.healthPort, "127.0.0.1");
 
-log(`Lantern watcher ${cfg.version} starting (telegram ${telegramOn ? "on" : "OFF"}, delphi key ${cfg.apiKey ? "set" : "NOT set"}, scout ${meta && agent ? "ON " + cfg.metaModel : "off"})`);
+log(`Lantern watcher ${cfg.version} starting (telegram ${telegramOn ? "on" : "OFF"}, delphi key ${cfg.apiKey ? "set" : "NOT set"}, scout ${agent ? "ON, data scout + " + (meta ? cfg.metaModel : "no Meta key") : "off"})`);
 
 const tick = async (fn) => {
   try {
