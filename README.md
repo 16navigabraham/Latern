@@ -97,10 +97,10 @@ When they exist, go to Actions > Deploy > Run workflow (or push to `main`). On s
 Check it on the VM:
 
 ```bash
-ssh ubuntu@145.241.232.214 'docker ps --filter name=lantern-watcher; docker logs --tail 20 lantern-watcher'
+ssh ubuntu@<your-vm-ip> 'docker ps --filter name=lantern-watcher; docker logs --tail 20 lantern-watcher'
 ```
 
-To stop it: `ssh ubuntu@145.241.232.214 'cd ~/latern && docker compose down'`.
+To stop it: `ssh ubuntu@<your-vm-ip> 'cd ~/latern && docker compose down'`.
 If the key is ever exposed, press Rotate Key on api-access.delphi.fyi, update the `DELPHI_API_ACCESS_KEY` secret, and re-run the Deploy workflow.
 
 ## 8. The scout: research with Meta, you approve every submission

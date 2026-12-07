@@ -264,3 +264,10 @@ test("prompt: public standings, tables, scores and prices are named as already p
   const p = buildPrompt({ question: "Q?", yes: 0.5, cutoffAt: "x", dataSources: [] }, "2026-12-07");
   assert.match(p, /standing, league table, score, ranking, price, poll average/);
 });
+
+test("prompt: pushes the model towards local-language, regional and primary sources the forecaster is unlikely to read", () => {
+  const p = buildPrompt({ question: "Q?", yes: 0.5, cutoffAt: "x", dataSources: [] }, "2026-12-07");
+  assert.match(p, /local language of the place or body the question is about/);
+  assert.match(p, /regional or primary sources/);
+  assert.match(p, /without a login/);
+});

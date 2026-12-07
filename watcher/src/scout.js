@@ -77,6 +77,8 @@ WHAT PAYS: a fact only earns a reward if it MOVES the forecast. Generic backgrou
 
 TASK: Use web search to find ONE specific, dated, checkable fact that bears on how this question resolves and that is NOT widely reported. Good: a figure or status from a primary record (a regulator, statistics office, court docket, official gazette, company filing, release tracker), a calculation on official data, local or niche sources. Bad: widely reported news, a scheduled event everyone knows, opinion, other prediction markets or bookmaker odds, "nothing has changed", and ANY current standing, league table, score, ranking, price, poll average or reading that anyone can look up on the market's own listed source: all of those are already priced in.
 
+WHERE TO LOOK: the forecaster already reads English-language news and the sources listed above, so a better search of the same places earns nothing. Search in the local language of the place or body the question is about (for example German for a German court, French for Quebec, Spanish for Spain) and prefer regional or primary sources (a court's own docket, a local council's papers, a regional authority's data portal, an official gazette, a local-language outlet) over English-language aggregators and big news sites. The page must still open in a normal browser without a login, so the judge can read it.
+
 RULES:
 - The fact must be published on or before ${today}, from a page you actually retrieved.
 - Give the EXACT sentence from the page that states the fact, copied word for word (30 to 300 characters). It will be checked against the page text.
