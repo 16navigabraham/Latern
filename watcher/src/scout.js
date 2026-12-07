@@ -191,6 +191,11 @@ export async function verifyDraft({ draft, market, citations, results, today, st
 const OFFICIAL = /(\.gov(\.[a-z]{2})?$|\.gob\.|\.gouv\.|\.go\.[a-z]{2}$|\.int$|\.europa\.eu$|\.mil$|\.edu(\.[a-z]{2})?$|\.ac\.[a-z]{2}$|(^|\.)ree\.es$|(^|\.)elexon\.co\.uk$|(^|\.)neso\.energy$|(^|\.)noaa\.gov$|(^|\.)metoffice\.gov\.uk$)/i;
 
 const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+// a clock time ("20:30 UTC") or a season ("2026/27") is not a threshold
+function stripTimes(t) {
+  return String(t).replace(/\b\d{1,2}:\d{2}\b/g, " ").replace(/\b\d{4}\/\d{2}\b/g, " ");
+}
+
 function stripDates(t) {
   return String(t)
     .replace(/\d{4}-\d{2}-\d{2}/g, " ")
@@ -233,7 +238,7 @@ export function rateDraft({ note, fact, link, question, weak, quote }, today) {
     const hit = subject.filter((t) => lower.includes(t.toLowerCase()));
     checks.push(hit.length ? { ok: true, text: `The quoted sentence itself mentions the market's subject (${hit.slice(0, 3).join(", ")})` } : { ok: false, text: `The quoted sentence never mentions what the market is about (${subject.slice(0, 4).join(", ")}): the link to the market is only the model's reasoning` });
   }
-  const nums = [...stripDates(String(question ?? "")).matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => m[0].replace(/,/g, "")).filter((n) => n.length >= 2);
+  const nums = [...stripTimes(stripDates(String(question ?? ""))).matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => m[0].replace(/,/g, "")).filter((n) => n.length >= 2);
   if (nums.length) {
     const flat = text.replace(/,/g, "");
     checks.push(nums.some((n) => flat.includes(n)) ? { ok: true, text: `Mentions the number in the question (${nums.find((n) => flat.includes(n))})` } : { ok: false, text: `Never mentions the number in the question (${nums[0]}), so it may not bear on the threshold` });

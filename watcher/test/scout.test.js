@@ -289,3 +289,11 @@ test("selectCandidates: chess and esports matches are skipped", () => {
   assert.equal(selectCandidates([mk("Will Wesley So beat X in their Speed Chess Championship match?")], {}, now).length, 0);
   assert.equal(selectCandidates([mk("Will the council approve the plan?")], {}, now).length, 1);
 });
+
+test("rateDraft: a clock time or season in the question is not treated as the threshold", () => {
+  const q = "Will USDA publish by Dec 10, 2026 20:30 UTC a report showing 2026/27 US corn net sales above 1,450,000 MT?";
+  const r = rateDraft({ note: "As of 2026-12-04: sales totaled 1.325 million metric tons for the prior week.\nQuoted from the source: \"sales totaled 1.325 million\"\n", fact: "sales totaled 1.325 million", link: "https://www.usda.gov/x", question: q }, "2026-12-07");
+  const c = r.checks.find((x) => /number in the question/.test(x.text));
+  assert.equal(c.ok, false);
+  assert.match(c.text, /1450000/);
+});
