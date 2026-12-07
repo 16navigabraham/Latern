@@ -15,6 +15,7 @@ export function normalizeMarket(m, now = Date.now()) {
   const pots = left ? `judgement ${usdc(left.judgement)} USDC, settlement ${usdc(left.settlement)} USDC` : m.potsRemaining === undefined || m.potsRemaining === null ? "unknown" : String(m.potsRemaining).slice(0, 80);
   return {
     category: String(m.category ?? "").toLowerCase(),
+    categoryLabel: String(m.categoryLabel ?? ""),
     criteria: typeof m.resolutionCriteria === "string" ? m.resolutionCriteria : "",
     closesAt: m.closesAt ?? null,
     potJudgement: j,

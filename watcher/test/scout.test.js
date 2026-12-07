@@ -254,3 +254,13 @@ test("subjectTokens: named things only, not the first word, months or filler", (
   assert.deepEqual(subjectTokens("Will Pierre C\u00e9r\u00e9 (NDP) win the Dec 7, 2026 by-election in Rosemont\u2013La Petite-Patrie, per Elections Canada?"), ["Pierre", "C\u00e9r\u00e9", "NDP", "Rosemont", "Petite-Patrie", "Elections", "Canada"]);
   assert.ok(!subjectTokens("Will it rain in Dec?").includes("Dec"));
 });
+
+test("select: sports are skipped by the readable label as well as the machine name", () => {
+  const picks = selectCandidates([mkt("0xa", { category: "football_leagues", categoryLabel: "Sports" }), mkt("0xb", { category: "votes_government", categoryLabel: "Votes and government" })], {}, NOW, { limit: 5, skipCategories: ["sport"] });
+  assert.deepEqual(picks.map((p) => p.address), ["0xb"]);
+});
+
+test("prompt: public standings, tables, scores and prices are named as already priced in", () => {
+  const p = buildPrompt({ question: "Q?", yes: 0.5, cutoffAt: "x", dataSources: [] }, "2026-12-07");
+  assert.match(p, /standing, league table, score, ranking, price, poll average/);
+});

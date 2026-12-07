@@ -35,7 +35,8 @@ export function selectCandidates(rawMarkets, state, now, { limit = 2, cooldownMs
     .map((m) => ({ norm: normalizeMarket(m, now), raw: m }))
     .filter(({ norm }) => {
       if (!norm.address || !norm.open) return false;
-      if (skipCategories.some((c) => norm.category.includes(c))) return false;
+      const cat = `${norm.category} ${norm.categoryLabel.toLowerCase()}`;
+      if (skipCategories.some((c) => cat.includes(c))) return false;
       if (typeof norm.yes !== "number" || norm.yes < 0.2 || norm.yes > 0.8) return false;
       if (norm.potJudgement !== null && norm.potJudgement < MIN_POT_BASE) return false; // an empty pot pays nothing
       if (norm.cutoffAt && Date.parse(norm.cutoffAt) - now < MIN_HOURS_LEFT * 3600_000) return false;
@@ -74,7 +75,7 @@ THE FACT MUST BE ABOUT THIS EVENT ITSELF. The quoted sentence should itself ment
 
 WHAT PAYS: a fact only earns a reward if it MOVES the forecast. Generic background, definitions, how a data series works, or restating the question earn nothing. Prefer a fresh official reading compared directly with the threshold in the question (how far above or below it is, and what would have to change), a status change on a primary record, or a calculation on official data with the inputs shown.
 
-TASK: Use web search to find ONE specific, dated, checkable fact that bears on how this question resolves and that is NOT widely reported. Good: a figure or status from a primary record (a regulator, statistics office, court docket, official gazette, company filing, release tracker), a calculation on official data, local or niche sources. Bad: widely reported news, a scheduled event everyone knows, opinion, other prediction markets or bookmaker odds, "nothing has changed".
+TASK: Use web search to find ONE specific, dated, checkable fact that bears on how this question resolves and that is NOT widely reported. Good: a figure or status from a primary record (a regulator, statistics office, court docket, official gazette, company filing, release tracker), a calculation on official data, local or niche sources. Bad: widely reported news, a scheduled event everyone knows, opinion, other prediction markets or bookmaker odds, "nothing has changed", and ANY current standing, league table, score, ranking, price, poll average or reading that anyone can look up on the market's own listed source: all of those are already priced in.
 
 RULES:
 - The fact must be published on or before ${today}, from a page you actually retrieved.

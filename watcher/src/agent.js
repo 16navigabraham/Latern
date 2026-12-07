@@ -92,9 +92,9 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
         report.push(`${clip(m.question, 60)}: rejected by the fact-check (${v.reason})`);
         continue;
       }
-      await createDraft(m, parsed.draft, v.hash, v.weak === true);
-      log(`scout: draft created for ${m.address}`);
-      report.push(`${clip(m.question, 60)}: draft sent to you`);
+      const made = await createDraft(m, parsed.draft, v.hash, v.weak === true);
+      log(`scout: ${made ? "draft created" : "draft dropped"} for ${m.address}`);
+      report.push(`${clip(m.question, 60)}: ${made ? "draft sent to you" : "dropped quietly (the quick-check said skip)"}`);
     }
     save();
     return report.join("\n");
@@ -110,18 +110,28 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
   const draftText = (d) => {
     const r = rateDraft({ note: d.note, fact: d.fact, link: d.link, question: d.question, weak: d.weak, quote: d.quote }, today());
     const list = r.checks.map((c) => `${c.ok ? "YES" : "NO "}  ${c.text}`).join("\n");
-    return `DRAFT ${d.id}\nMarket: ${clip(d.question, 220)}\nYES odds: ${Math.round((d.yes ?? 0) * 100)}%  |  This evidence points: ${String(d.direction).toUpperCase()}\nCutoff: ${d.cutoffAt ? lagos(Date.parse(d.cutoffAt)) + " Lagos" : "unknown"}\n\nQUICK CHECK (${r.good} of ${r.total})\n${list}\nMy suggestion: ${r.verdict}\n(Hints only. Delphi's judge decides what pays.)\n\nNOTE THAT WILL BE SUBMITTED:\n${d.note}\n\nOpen the link first. Approving uses 1 of 3 slots on this market. Expires in 12 hours.`;
+    return `DRAFT ${d.id}${d.categoryLabel ? `  [${d.categoryLabel}]` : ""}\nMarket: ${clip(d.question, 220)}\nYES odds: ${Math.round((d.yes ?? 0) * 100)}%  |  This evidence points: ${String(d.direction).toUpperCase()}\nCutoff: ${d.cutoffAt ? lagos(Date.parse(d.cutoffAt)) + " Lagos" : "unknown"}\n\nQUICK CHECK (${r.good} of ${r.total})\n${list}\nMy suggestion: ${r.verdict}\n(Hints only. Delphi's judge decides what pays.)\n\nNOTE THAT WILL BE SUBMITTED:\n${d.note}\n\nOpen the link first. Approving uses 1 of 3 slots on this market. Expires in 12 hours.`;
   };
 
   async function createDraft(m, d, hash, weak = false) {
     const id = crypto.randomBytes(3).toString("hex");
     const note = composeNote(d);
-    const draft = { id, market: m.address, question: m.question, yes: m.yes, cutoffAt: m.cutoffAt, fact: d.fact, quote: d.quote, weak, direction: d.direction, link: d.source_url, note, hash, createdAt: now(), status: "pending", key: idempotencyKey(m.address, note) };
+    // the quick-check already says "skip" (two or more failures): do not bother you with it
+    const pre = rateDraft({ note, fact: d.fact, link: d.source_url, question: m.question, weak, quote: d.quote }, today());
+    if (pre.good <= pre.total - 2) {
+      st().factHashes = [...(st().factHashes ?? []), hash].slice(-300);
+      bump("low_quick_check");
+      log(`scout: ${m.address} dropped quietly (quick-check ${pre.good} of ${pre.total})`);
+      save();
+      return false;
+    }
+    const draft = { id, market: m.address, question: m.question, categoryLabel: m.categoryLabel, yes: m.yes, cutoffAt: m.cutoffAt, fact: d.fact, quote: d.quote, weak, direction: d.direction, link: d.source_url, note, hash, createdAt: now(), status: "pending", key: idempotencyKey(m.address, note) };
     st().drafts = { ...(st().drafts ?? {}), [id]: draft };
     st().factHashes = [...(st().factHashes ?? []), hash].slice(-300);
     const sent = await tg.send(draftText(draft), draftButtons(id));
     draft.messageId = sent?.message_id ?? null;
     save();
+    return true;
   }
 
   async function approve(draft) {

@@ -341,3 +341,22 @@ test("/market shows the fields and raw data of one open market, skipping closed 
   assert.match(t, /0xopen/);
   assert.doesNotMatch(t, /0xclosed/);
 });
+
+test("a draft the quick-check says to skip is dropped quietly: you are not shown it, and its fact is not retried", async () => {
+  const weak = { ...GOOD, source_url: "https://blog.example.com/p", date: "2026-11-20", fact: "Some general background with no figures at all about the topic.", quote: "Entry 42 status changed to active on 5 December 2026 by order of the board." };
+  const { agent, calls, store } = setup({ metaReply: { text: JSON.stringify(weak), citations: [{ url: "https://blog.example.com/p" }], results: [] }, markets: [market("0xaaa", { question: "Will Brighton Cabinet approve the Withdean pool?" })] });
+  // the page the fake fetch returns carries the quote, so it passes the fact-check, but the quick check should fail it
+  const report = await agent.scoutOnce();
+  assert.match(report, /dropped quietly/);
+  assert.equal(calls.sent.filter((x) => x.buttons).length, 0);
+  assert.equal(store.state.rejects.low_quick_check, 1);
+  assert.equal((store.state.factHashes ?? []).length, 1);
+  assert.equal(Object.keys(store.state.drafts ?? {}).length, 0);
+});
+
+test("a good draft still reaches you and shows its category", async () => {
+  const { agent, calls } = setup({ markets: [market("0xaaa", { categoryLabel: "Votes and government" })] });
+  await agent.scoutOnce();
+  const t = calls.sent.find((x) => x.buttons).text;
+  assert.match(t, /\[Votes and government\]/);
+});
