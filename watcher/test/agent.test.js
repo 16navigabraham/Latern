@@ -322,3 +322,13 @@ test("what we submitted is remembered (last 3) and fed back into the next resear
   assert.equal(store.state.sent["0xaaa"].length, 1);
   assert.match(store.state.sent["0xaaa"][0], /entry 42/i);
 });
+
+test("every draft shows a plain checklist and a suggestion above the note", async () => {
+  const { agent, calls } = setup();
+  await agent.scoutOnce();
+  const t = calls.sent.find((x) => x.buttons).text;
+  assert.match(t, /QUICK CHECK \(\d of \d\)/);
+  assert.match(t, /My suggestion:/);
+  assert.match(t, /Hints only/);
+  assert.ok(t.indexOf("QUICK CHECK") < t.indexOf("NOTE THAT WILL BE SUBMITTED"));
+});

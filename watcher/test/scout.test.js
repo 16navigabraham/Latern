@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseResponse } from "../src/meta.js";
-import { selectCandidates, buildPrompt, extractJson, parseDraft, composeNote, verifyDraft } from "../src/scout.js";
+import { selectCandidates, buildPrompt, extractJson, parseDraft, composeNote, verifyDraft, rateDraft } from "../src/scout.js";
 import { htmlToText, quoteInText } from "../src/html.js";
 import { isPrivateIp, assertPublicUrl, safeFetchText } from "../src/safefetch.js";
 
@@ -159,4 +159,29 @@ test("safefetch: a redirect to an internal address is refused, and the body size
   assert.equal((await safeFetchText("https://example.org/a", { fetchFn: ok, lookup: pub })).text, "<p>hello</p>");
   const binary = async () => new Response("zzz", { status: 200, headers: { "content-type": "application/pdf" } });
   await assert.rejects(safeFetchText("https://example.org/a", { fetchFn: binary, lookup: pub }), /not_text/);
+});
+
+test("rateDraft: a fresh, numeric, on-threshold, official draft is suggested for approval", () => {
+  const r = rateDraft({ note: "As of 2026-12-06: NESO forecasts INDO of 41,900 MW for the period.\nWhy it matters for this market: that is 600 MW under the 42,500 MW threshold.", fact: "NESO forecasts INDO of 41,900 MW", link: "https://www.neso.energy/data", question: "Will INDO be below 42,500 MW?" }, "2026-12-07");
+  assert.equal(r.good, r.total);
+  assert.match(r.verdict, /worth approving/);
+  assert.ok(r.checks.some((c) => /Official-looking/.test(c.text)));
+});
+
+test("rateDraft: an old, number-free, off-topic, unofficial draft is suggested for skipping", () => {
+  const r = rateDraft({ note: "As of 2026-11-01: Demand is generally high in winter.", fact: "Demand is generally high in winter", link: "https://some-blog.example.com/post", question: "Will INDO be below 42,500 MW?" }, "2026-12-07");
+  assert.match(r.verdict, /skip/);
+  assert.ok(r.checks.some((c) => /Old:/.test(c.text)));
+  assert.ok(r.checks.some((c) => /No specific number/.test(c.text)));
+  assert.ok(r.checks.some((c) => /Never mentions the number in the question/.test(c.text)));
+});
+
+test("rateDraft: dates do not count as numbers; a question without a number skips the threshold check", () => {
+  const r = rateDraft({ note: "As of 2026-12-06: the court docket shows a hearing was set for 12 December 2026.", fact: "hearing set for 2026-12-12", link: "https://blog.example.com/x", question: "Will the court rule by Dec 31?" }, "2026-12-07");
+  assert.ok(!r.checks.some((c) => /number in the question/.test(c.text)), "no threshold line when the question has no number");
+  assert.ok(r.checks.some((c) => /No specific number besides dates/.test(c.text)));
+  assert.match(r.verdict, /skip/);
+  const border = rateDraft({ note: "As of 2026-12-06: the register lists 1,250 active licences.", fact: "1,250 active licences", link: "https://register.example.gov/licences", question: "Will it list over 1,200 licences?" }, "2026-12-07");
+  assert.equal(border.good, border.total - 1);
+  assert.match(border.verdict, /Borderline/);
 });

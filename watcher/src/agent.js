@@ -1,7 +1,7 @@
 // The scout's workflow: research a market, fact-check the draft, show it to you in Telegram, and submit ONLY if you press Approve.
 import crypto from "node:crypto";
 import { END_AT, lagos, untilText } from "./format.js";
-import { selectCandidates, buildPrompt, parseDraft, composeNote, verifyDraft } from "./scout.js";
+import { selectCandidates, buildPrompt, parseDraft, composeNote, verifyDraft, rateDraft } from "./scout.js";
 import { decideSubmit, idempotencyKey } from "./submit.js";
 
 const DRAFT_TTL_MS = 12 * 3600_000;
@@ -107,8 +107,11 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
   }
 
   const draftButtons = (id) => [[{ text: "Approve and submit", callback_data: `ok:${id}` }, { text: "Skip", callback_data: `no:${id}` }]];
-  const draftText = (d) =>
-    `DRAFT ${d.id}\nMarket: ${clip(d.question, 220)}\nYES odds: ${Math.round((d.yes ?? 0) * 100)}%  |  This evidence points: ${String(d.direction).toUpperCase()}\nCutoff: ${d.cutoffAt ? lagos(Date.parse(d.cutoffAt)) + " Lagos" : "unknown"}\n\nNOTE THAT WILL BE SUBMITTED:\n${d.note}\n\nOpen the link and check it yourself before you approve. Approving uses 1 of 3 slots on this market. Expires in 12 hours.`;
+  const draftText = (d) => {
+    const r = rateDraft({ note: d.note, fact: d.fact, link: d.link, question: d.question }, today());
+    const list = r.checks.map((c) => `${c.ok ? "YES" : "NO "}  ${c.text}`).join("\n");
+    return `DRAFT ${d.id}\nMarket: ${clip(d.question, 220)}\nYES odds: ${Math.round((d.yes ?? 0) * 100)}%  |  This evidence points: ${String(d.direction).toUpperCase()}\nCutoff: ${d.cutoffAt ? lagos(Date.parse(d.cutoffAt)) + " Lagos" : "unknown"}\n\nQUICK CHECK (${r.good} of ${r.total})\n${list}\nMy suggestion: ${r.verdict}\n(Hints only. Delphi's judge decides what pays.)\n\nNOTE THAT WILL BE SUBMITTED:\n${d.note}\n\nOpen the link first. Approving uses 1 of 3 slots on this market. Expires in 12 hours.`;
+  };
 
   async function createDraft(m, d, hash) {
     const id = crypto.randomBytes(3).toString("hex");

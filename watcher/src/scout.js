@@ -142,3 +142,37 @@ export async function verifyDraft({ draft, market, citations, results, today, st
   if (!quoteInText(draft.quote, text)) return { ok: false, reason: "quote_not_on_page" };
   return { ok: true, hash };
 }
+
+const OFFICIAL = /(\.gov(\.[a-z]{2})?$|\.gob\.|\.gouv\.|\.go\.[a-z]{2}$|\.int$|\.europa\.eu$|\.mil$|\.edu(\.[a-z]{2})?$|\.ac\.[a-z]{2}$|(^|\.)ree\.es$|(^|\.)elexon\.co\.uk$|(^|\.)neso\.energy$|(^|\.)noaa\.gov$|(^|\.)metoffice\.gov\.uk$)/i;
+
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+function stripDates(t) {
+  return String(t)
+    .replace(/\d{4}-\d{2}-\d{2}/g, " ")
+    .replace(new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}(?:\\s+\\d{4})?`, "gi"), " ")
+    .replace(new RegExp(`\\b${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?`, "gi"), " ");
+}
+
+/** Plain-language checks on a draft, so a non-expert can decide in seconds. These are hints, not proof: only Delphi's judge decides what pays. */
+export function rateDraft({ note, fact, link, question }, today) {
+  const text = `${fact ?? ""} ${note ?? ""}`;
+  const date = (note ?? "").match(/As of (\d{4}-\d{2}-\d{2})/)?.[1];
+  const checks = [];
+  if (date) {
+    const age = Math.round((Date.parse(today) - Date.parse(date)) / 86400000);
+    checks.push(age <= 3 ? { ok: true, text: `Fresh: dated ${date}, ${Math.max(age, 0)} day(s) old` } : { ok: false, text: `Old: dated ${date}, ${age} days ago, the forecaster may already have it` });
+  }
+  // a date is not a measurement: strip dates before looking for a number
+  const bare = stripDates(text);
+  checks.push(/\d/.test(bare) ? { ok: true, text: "Has a specific number (a measurement, not just a date)" } : { ok: false, text: "No specific number besides dates: sounds like background, not a measurement" });
+  const nums = [...stripDates(String(question ?? "")).matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => m[0].replace(/,/g, "")).filter((n) => n.length >= 2);
+  if (nums.length) {
+    const flat = text.replace(/,/g, "");
+    checks.push(nums.some((n) => flat.includes(n)) ? { ok: true, text: `Mentions the number in the question (${nums.find((n) => flat.includes(n))})` } : { ok: false, text: `Never mentions the number in the question (${nums[0]}), so it may not bear on the threshold` });
+  }
+  const host = hostOf(link);
+  checks.push(host && OFFICIAL.test(host) ? { ok: true, text: `Official-looking source (${host})` } : { ok: false, text: `Source (${host ?? "unknown"}) is not clearly an official record` });
+  const good = checks.filter((c) => c.ok).length;
+  const verdict = good === checks.length ? "Looks worth approving, if the link and quote check out." : good >= checks.length - 1 ? "Borderline. Approve only if the link clearly shows the number." : "I would skip this one.";
+  return { checks, good, total: checks.length, verdict };
+}
