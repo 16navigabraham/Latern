@@ -8,6 +8,16 @@ import { decideSubmit, idempotencyKey } from "./submit.js";
 const DRAFT_TTL_MS = 12 * 3600_000;
 const clip = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + "…" : String(s));
 
+// One short line for an automatic run. Null when nothing was researched (outside hours, paused, nothing to do), so quiet hours stay quiet.
+export function summarizeScout(report) {
+  const text = String(report ?? "");
+  if (/^(Scout is off|The competition is closed|Paused|Outside scouting|\d+ drafts? (is|are) waiting|Daily research cap|Could not read|No market qualifies|A research run)/.test(text)) return null;
+  const lines = text.split("\n").filter((l) => l.includes(": "));
+  if (!lines.length) return null;
+  const drafts = lines.filter((l) => /draft sent to you/.test(l)).length;
+  return `Scout ran: ${lines.length} market(s) looked at, ${drafts} draft(s) sent to you, ${lines.length - drafts} dropped or rejected.`;
+}
+
 export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, fetchJson = fetchOfficialJson, dataScout = true, now = () => Date.now(), log = console.log }) {
   const st = () => store.state;
   const save = () => store.save();

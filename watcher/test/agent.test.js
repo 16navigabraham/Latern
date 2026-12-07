@@ -360,3 +360,12 @@ test("a good draft still reaches you and shows its category", async () => {
   const t = calls.sent.find((x) => x.buttons).text;
   assert.match(t, /\[Votes and government\]/);
 });
+
+test("summarizeScout: one short line after real research, silence otherwise", async () => {
+  const { summarizeScout } = await import("../src/agent.js");
+  assert.equal(summarizeScout("Outside scouting hours."), null);
+  assert.equal(summarizeScout("No market qualifies right now (open, 20-80% odds, 2h+ before cutoff, slots left)."), null);
+  assert.equal(summarizeScout("2 drafts are waiting for you. Approve or skip them first."), null);
+  const r = summarizeScout("Will A happen?: draft sent to you\nWill B happen?: rejected by the fact-check (quote_not_on_page)\nWill C happen?: data scout: no draft (forecast_stale)");
+  assert.equal(r, "Scout ran: 3 market(s) looked at, 1 draft(s) sent to you, 2 dropped or rejected.");
+});

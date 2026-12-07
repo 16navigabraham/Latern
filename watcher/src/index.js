@@ -8,7 +8,7 @@ import { planMarketAlerts, planResultAlerts, planHealth, planDeadline, digestDue
 import { createMeta } from "./meta.js";
 import { createWriter } from "./submit.js";
 import { createTelegram } from "./tg.js";
-import { createAgent, runBot } from "./agent.js";
+import { createAgent, runBot, summarizeScout } from "./agent.js";
 import { safeFetchText } from "./safefetch.js";
 import { fetchOfficialJson } from "./datascout.js";
 
@@ -144,13 +144,15 @@ if (agent) {
   // commands and Approve/Skip buttons (never awaited: it runs for the life of the process)
   runBot({ tg, store, handle: (u) => agent.handleUpdate(u), log }).catch((e) => log(`bot stopped: ${e.message}`));
   if (meta) {
-    setInterval(
-      () =>
-        tick(async () => {
-          const report = await agent.scoutOnce();
-          log(`scout: ${report.replace(/\n/g, " | ")}`);
-        }),
-      cfg.scoutEveryMin * 60_000,
-    );
+    const autoScout = () =>
+      tick(async () => {
+        const report = await agent.scoutOnce();
+        log(`scout: ${report.replace(/\n/g, " | ")}`);
+        const line = summarizeScout(report);
+        if (line) await tg.send(line);
+      });
+    // first run 2 minutes after start, so a deploy does not delay it by an hour; then hourly
+    setTimeout(autoScout, 2 * 60_000);
+    setInterval(autoScout, cfg.scoutEveryMin * 60_000);
   }
 }
