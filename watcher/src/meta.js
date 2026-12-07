@@ -42,7 +42,7 @@ export function createMeta({ apiKey, model = "muse-spark-1.3" }, fetchFn = fetch
           method: "POST",
           headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(120_000),
+          signal: AbortSignal.timeout(240_000),
         });
         lastStatus = res.status;
         if (res.ok) return parseResponse(await res.json());

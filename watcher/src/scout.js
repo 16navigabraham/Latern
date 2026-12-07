@@ -33,10 +33,12 @@ export function selectCandidates(rawMarkets, state, now, { limit = 2, cooldownMs
   const scouted = state.scouted ?? {};
   return rawMarkets
     .map((m) => ({ norm: normalizeMarket(m, now), raw: m }))
-    .filter(({ norm }) => {
+    .filter(({ norm, raw }) => {
       if (!norm.address || !norm.open) return false;
       const cat = `${norm.category} ${norm.categoryLabel.toLowerCase()}`;
       if (skipCategories.some((c) => cat.includes(c))) return false;
+      // games and matches (chess, esports) are played in public and widely reported: priced in
+      if (/\b(chess|esports?|speed chess|grandmaster)\b/i.test(String(raw.question ?? ""))) return false;
       if (typeof norm.yes !== "number" || norm.yes < 0.2 || norm.yes > 0.8) return false;
       if (norm.potJudgement !== null && norm.potJudgement < MIN_POT_BASE) return false; // an empty pot pays nothing
       if (norm.cutoffAt && Date.parse(norm.cutoffAt) - now < MIN_HOURS_LEFT * 3600_000) return false;

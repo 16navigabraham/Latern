@@ -282,3 +282,10 @@ test("buildPrompt: blogs, guides and hypothetical calculations are not accepted 
   const p = buildPrompt({ question: "Q?", yes: 0.5, cutoffAt: "x", dataSources: [] }, "2026-12-07");
   assert.match(p, /NOT ACCEPTED AS A SOURCE/);
 });
+
+test("selectCandidates: chess and esports matches are skipped", () => {
+  const now = Date.parse("2026-12-07T09:00:00Z");
+  const mk = (q) => ({ address: "0x1", question: q, category: "niche", categoryLabel: "Niche", status: "open", evidenceOpen: true, odds: { yes: 0.5 }, closesAt: "2026-12-10T00:00:00Z", evidenceCutoffAt: "2026-12-09T00:00:00Z", potsRemaining: { judgement: "5000000", settlement: "0" } });
+  assert.equal(selectCandidates([mk("Will Wesley So beat X in their Speed Chess Championship match?")], {}, now).length, 0);
+  assert.equal(selectCandidates([mk("Will the council approve the plan?")], {}, now).length, 1);
+});
