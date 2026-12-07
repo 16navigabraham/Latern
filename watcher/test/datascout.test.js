@@ -48,11 +48,11 @@ test("NWPS stageflow parser (real CIRI2 response)", () => {
 });
 
 test("Elexon parsers (real NDF and INDO responses)", () => {
-  const row = parseElexonNdf(fx("elexon-ndf-day-ahead.json"), Date.parse("2026-12-08T17:30:00Z"));
+  const row = parseElexonNdf(fx("elexon-ndf-dataset.json"), Date.parse("2026-12-08T17:30:00Z"));
   assert.equal(row.settlementPeriod, 36);
   assert.equal(row.nationalDemand, 40518);
   assert.equal(row.publishTime, Date.parse("2026-12-07T08:45:00Z"));
-  assert.equal(parseElexonNdf(fx("elexon-ndf-day-ahead.json"), Date.parse("2026-12-08T03:00:00Z")), null);
+  assert.equal(parseElexonNdf(fx("elexon-ndf-dataset.json"), Date.parse("2026-12-08T03:00:00Z")), null);
   const indo = parseElexonIndo(fx("elexon-indo-stream.json"));
   assert.equal(indo.demand, 36504);
   assert.equal(parseElexonIndo([]), null);
@@ -107,7 +107,7 @@ test("gauge: a fetch failure is a skip, never a guess", async () => {
 });
 
 test("Elexon: forecast 40,518 MW vs 'below 42,500 MW' is YES by 1,982 MW, with period, publish time and URL", async () => {
-  const fetchJson = jsonFor({ "forecast/demand/day-ahead": fx("elexon-ndf-day-ahead.json"), "demand/outturn/stream": fx("elexon-indo-stream.json") });
+  const fetchJson = jsonFor({ "datasets/NDF": fx("elexon-ndf-dataset.json"), "demand/outturn/stream": fx("elexon-indo-stream.json") });
   const r = await runDataSource(matchDataSource(elexonMarket), { fetchJson, now: NOW });
   assert.equal(r.draft.direction, "yes");
   assert.match(r.draft.fact, /settlement period 36/);
@@ -115,23 +115,23 @@ test("Elexon: forecast 40,518 MW vs 'below 42,500 MW' is YES by 1,982 MW, with p
   assert.match(r.draft.fact, /1982 MW below the 42,500 MW threshold/);
   assert.match(r.draft.fact, /published 2026-12-07 08:45 UTC/);
   assert.match(r.draft.fact, /latest INDO outturn is 36504 MW/);
-  assert.match(r.draft.source_url, /^https:\/\/data\.elexon\.co\.uk\/bmrs\/api\/v1\/forecast\/demand\/day-ahead\?from=2026-12-08T17:00:00Z&to=2026-12-08T18:00:00Z/);
+  assert.match(r.draft.source_url, /^https:\/\/data\.elexon\.co\.uk\/bmrs\/api\/v1\/datasets\/NDF\?publishDateTimeFrom=2026-12-06T21:20:00Z&publishDateTimeTo=2026-12-07T09:20:00Z/);
 });
 
 test("Elexon: stale forecast, near-threshold and a failing outturn lookup", async () => {
-  const ndf = fx("elexon-ndf-day-ahead.json");
-  const withValue = (v) => ({ ...ndf, data: ndf.data.map((d) => ({ ...d, nationalDemand: v })) });
+  const ndf = fx("elexon-ndf-dataset.json");
+  const withValue = (v) => ({ ...ndf, data: ndf.data.map((d) => ({ ...d, demand: v })) });
   const m = matchDataSource(elexonMarket);
-  assert.deepEqual(await runDataSource(m, { fetchJson: jsonFor({ "day-ahead": ndf }), now: Date.parse("2026-12-07T21:00:00Z") }), { skip: "forecast_stale" }); // 12h15 old
-  assert.deepEqual(await runDataSource(m, { fetchJson: jsonFor({ "day-ahead": withValue(42300) }), now: NOW }), { skip: "too_close_to_call" });
-  const high = await runDataSource(m, { fetchJson: jsonFor({ "day-ahead": withValue(44000) }), now: NOW }); // outturn lookup 404s: note still made
+  assert.deepEqual(await runDataSource(m, { fetchJson: jsonFor({ "datasets/NDF": ndf }), now: Date.parse("2026-12-07T21:00:00Z") }), { skip: "forecast_stale" }); // 12h15 old
+  assert.deepEqual(await runDataSource(m, { fetchJson: jsonFor({ "datasets/NDF": withValue(42300) }), now: NOW }), { skip: "too_close_to_call" });
+  const high = await runDataSource(m, { fetchJson: jsonFor({ "datasets/NDF": withValue(44000) }), now: NOW }); // outturn lookup 404s: note still made
   assert.equal(high.draft.direction, "no");
   assert.doesNotMatch(high.draft.fact, /latest INDO outturn/);
-  assert.deepEqual(await runDataSource(m, { fetchJson: jsonFor({ "day-ahead": { data: [] } }), now: NOW }), { skip: "no_forecast_for_target_time" });
+  assert.deepEqual(await runDataSource(m, { fetchJson: jsonFor({ "datasets/NDF": { data: [] } }), now: NOW }), { skip: "no_forecast_for_target_time" });
 });
 
 test("a data-scout draft passes the existing quick check, and official hosts are recognised", async () => {
-  const fetchJson = jsonFor({ "forecast/demand/day-ahead": fx("elexon-ndf-day-ahead.json"), "demand/outturn/stream": fx("elexon-indo-stream.json") });
+  const fetchJson = jsonFor({ "datasets/NDF": fx("elexon-ndf-dataset.json"), "demand/outturn/stream": fx("elexon-indo-stream.json") });
   const { draft } = await runDataSource(matchDataSource(elexonMarket), { fetchJson, now: NOW });
   const r = rateDraft({ note: composeNote(draft), fact: draft.fact, link: draft.source_url, question: ELEXON_Q, weak: false, quote: draft.quote }, "2026-12-07");
   assert.equal(r.good, r.total, JSON.stringify(r.checks));
@@ -177,7 +177,7 @@ const raw = (address, question, yes, dataSources) => ({ address, question, statu
 
 test("scoutOnce: a matching data source makes a draft with no Meta call and no daily-cap use; the draft names the source", async () => {
   const metaCalls = { n: 0 };
-  const fetchJson = jsonFor({ "forecast/demand/day-ahead": fx("elexon-ndf-day-ahead.json"), "demand/outturn/stream": fx("elexon-indo-stream.json") });
+  const fetchJson = jsonFor({ "datasets/NDF": fx("elexon-ndf-dataset.json"), "demand/outturn/stream": fx("elexon-indo-stream.json") });
   const { agent, sent, store } = agentWith({ markets: [raw("0xe", ELEXON_Q, 0.61, elexonMarket.dataSources), raw("0xr", REE_Q, 0.32, [])], fetchJson, metaCalls });
   const report = await agent.scoutOnce();
   assert.match(report, /data scout: draft sent to you/);
@@ -210,7 +210,7 @@ test("scoutOnce: stale data gives no draft and no Meta fallback; both-sides and 
   assert.match(await a.agent.scoutOnce(), /no draft \(forecast_stale\)/);
   assert.equal(metaCalls.n, 0);
   assert.equal(a.sent.length, 0);
-  const fetchJson = jsonFor({ "forecast/demand/day-ahead": fx("elexon-ndf-day-ahead.json") });
+  const fetchJson = jsonFor({ "datasets/NDF": fx("elexon-ndf-dataset.json") });
   const b = agentWith({ markets: [raw("0xe", ELEXON_Q, 0.61, [])], fetchJson, metaCalls, state: { directions: { "0xe": "no" } } });
   assert.match(await b.agent.scoutOnce(), /would_submit_both_sides/);
   const c = agentWith({ markets: [raw("0xe", ELEXON_Q, 0.61, [])], fetchJson, metaCalls });

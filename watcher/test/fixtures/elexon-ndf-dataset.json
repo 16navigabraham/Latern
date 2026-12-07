@@ -1,0 +1,31 @@
+{
+ "data": [
+  {
+   "dataset": "NDF",
+   "demand": 40550,
+   "publishTime": "2026-12-07T08:45:00Z",
+   "startTime": "2026-12-08T17:00:00Z",
+   "settlementDate": "2026-12-08",
+   "settlementPeriod": 35,
+   "boundary": "N"
+  },
+  {
+   "dataset": "NDF",
+   "demand": 40518,
+   "publishTime": "2026-12-07T08:45:00Z",
+   "startTime": "2026-12-08T17:30:00Z",
+   "settlementDate": "2026-12-08",
+   "settlementPeriod": 36,
+   "boundary": "N"
+  },
+  {
+   "dataset": "NDF",
+   "demand": 40199,
+   "publishTime": "2026-12-07T08:45:00Z",
+   "startTime": "2026-12-08T18:00:00Z",
+   "settlementDate": "2026-12-08",
+   "settlementPeriod": 37,
+   "boundary": "N"
+  }
+ ]
+}

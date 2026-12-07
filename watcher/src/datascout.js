@@ -109,11 +109,11 @@ const gaugeSource = {
 
 /* ---------------- Elexon national demand (INDO) day-ahead forecast ---------------- */
 
-/** Elexon /forecast/demand/day-ahead -> the newest national-demand forecast row for one half hour. */
+/** Elexon /datasets/NDF (national demand forecast, boundary N) -> the newest forecast row for one half hour. */
 export function parseElexonNdf(json, startMs) {
   const rows = (Array.isArray(json?.data) ? json.data : [])
-    .filter((r) => r.boundary === "N" && Date.parse(r.startTime) === startMs && Number.isFinite(Number(r.nationalDemand)))
-    .map((r) => ({ settlementPeriod: r.settlementPeriod, publishTime: Date.parse(r.publishTime), nationalDemand: Number(r.nationalDemand), transmissionSystemDemand: Number(r.transmissionSystemDemand) }))
+    .filter((r) => r.boundary === "N" && Date.parse(r.startTime) === startMs && Number.isFinite(Number(r.demand)))
+    .map((r) => ({ settlementPeriod: r.settlementPeriod, publishTime: Date.parse(r.publishTime), nationalDemand: Number(r.demand) }))
     .sort((a, b) => b.publishTime - a.publishTime);
   return rows[0] ?? null;
 }
@@ -138,9 +138,10 @@ const elexonSource = {
     return q;
   },
   async fetch(p, { fetchJson, now }) {
-    const from = iso(p.target - 30 * 60_000);
-    const to = iso(p.target + 30 * 60_000);
-    const url = `https://data.elexon.co.uk/bmrs/api/v1/forecast/demand/day-ahead?from=${from}&to=${to}&format=json`;
+    // the forecast for a half hour tomorrow was published earlier today: ask for everything published in the last 12 hours
+    const from = iso(Math.floor((now - MAX_FORECAST_AGE_MS) / 60_000) * 60_000);
+    const to = iso(Math.floor(now / 60_000) * 60_000);
+    const url = `https://data.elexon.co.uk/bmrs/api/v1/datasets/NDF?publishDateTimeFrom=${from}&publishDateTimeTo=${to}&format=json`;
     if (p.target <= now) return { skip: "target_time_passed" };
     const row = parseElexonNdf(await fetchJson(url), p.target);
     if (!row) return { skip: "no_forecast_for_target_time" };
@@ -163,7 +164,7 @@ const elexonSource = {
         date: iso(row.publishTime).slice(0, 10),
         source_url: url,
         publisher: "Elexon Insights Solution (NESO day-ahead demand forecast)",
-        quote: `Elexon Insights INDO market, GB period ${row.settlementPeriod}: NDF nationalDemand ${row.nationalDemand} MW for ${iso(p.target)}, published ${iso(row.publishTime)}`,
+        quote: `Elexon Insights INDO market, GB period ${row.settlementPeriod}: NDF boundary N demand ${row.nationalDemand} MW, startTime ${iso(p.target)}, publishTime ${iso(row.publishTime)}`,
         why: `The resolution compares the INDO value for GB period ${row.settlementPeriod} with ${fmtThreshold(p.threshold)} MW; the published forecast of that quantity is ${gapText(d.gap, "MW", fmtThreshold(p.threshold))}. Numbers were fetched and compared by code.`,
         direction: d.direction,
       },
