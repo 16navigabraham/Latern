@@ -28,13 +28,14 @@ const hostOf = (u) => {
 };
 
 /** Which markets to research next: open, odds 20-80%, at least 6h before the cutoff, slots left, not scouted lately. */
-export function selectCandidates(rawMarkets, state, now, { limit = 2, cooldownMs = 12 * 3600_000 } = {}) {
+export function selectCandidates(rawMarkets, state, now, { limit = 2, cooldownMs = 12 * 3600_000, skipCategories = [] } = {}) {
   const counts = state.counts ?? {};
   const scouted = state.scouted ?? {};
   return rawMarkets
     .map((m) => ({ norm: normalizeMarket(m, now), raw: m }))
     .filter(({ norm }) => {
       if (!norm.address || !norm.open) return false;
+      if (skipCategories.some((c) => norm.category.includes(c))) return false;
       if (typeof norm.yes !== "number" || norm.yes < 0.2 || norm.yes > 0.8) return false;
       if (norm.potJudgement !== null && norm.potJudgement < MIN_POT_BASE) return false; // an empty pot pays nothing
       if (norm.cutoffAt && Date.parse(norm.cutoffAt) - now < MIN_HOURS_LEFT * 3600_000) return false;
@@ -158,6 +159,11 @@ export async function verifyDraft({ draft, market, citations, results, today, st
   try {
     page = await fetchText(draft.source_url);
   } catch (e) {
+    // Official records are often PDFs or block bots, which the VM cannot read. Fall back to the text Meta's search
+    // retrieved from that same page, and mark the draft as weaker so the quick-check and you can see it.
+    const retriable = ["not_text", "too_large", "http_401", "http_403", "http_406", "http_429"].includes(e.message);
+    const snippet = (results ?? []).filter((r) => samePage(r.url, draft.source_url)).map((r) => r.snippet).join(" ");
+    if (retriable && quoteInText(draft.quote, snippet)) return { ok: true, hash, weak: true, weakReason: e.message };
     return { ok: false, reason: `cannot_fetch_source:${e.message}` };
   }
   const text = /<\s*(html|body|p|div)\b/i.test(page.text) ? htmlToText(page.text) : page.text;
@@ -176,10 +182,11 @@ function stripDates(t) {
 }
 
 /** Plain-language checks on a draft, so a non-expert can decide in seconds. These are hints, not proof: only Delphi's judge decides what pays. */
-export function rateDraft({ note, fact, link, question }, today) {
+export function rateDraft({ note, fact, link, question, weak }, today) {
   const text = `${fact ?? ""} ${note ?? ""}`;
   const date = (note ?? "").match(/As of (\d{4}-\d{2}-\d{2})/)?.[1];
   const checks = [];
+  if (weak) checks.push({ ok: false, text: "The server could not open this page itself (a PDF or a site that blocks bots). The quote matched what the search tool retrieved. OPEN THE LINK YOURSELF before approving" });
   if (date) {
     const age = Math.round((Date.parse(today) - Date.parse(date)) / 86400000);
     checks.push(age <= 3 ? { ok: true, text: `Fresh: dated ${date}, ${Math.max(age, 0)} day(s) old` } : { ok: false, text: `Old: dated ${date}, ${age} days ago, the forecaster may already have it` });

@@ -207,3 +207,29 @@ test("select: skips an empty judgement pot and prefers the market with more pot 
   assert.equal(picks[0].criteria, "c");
   assert.match(picks[0].pots, /judgement 17 USDC, settlement 30 USDC/);
 });
+
+test("verify: a PDF or bot-blocking page the VM cannot read passes only if the quote is in what Meta's search retrieved, and is marked weak", async () => {
+  const fetchText = async () => { throw new Error("not_text"); };
+  const inSnippet = [{ url: GOOD.source_url, title: "x", snippet: "…Entry 42 status changed to active on 5 December 2026 by order of the board. See annex…" }];
+  const v = await verifyDraft(verifyArgs({ fetchText, results: inSnippet }));
+  assert.equal(v.ok, true);
+  assert.equal(v.weak, true);
+  const notThere = [{ url: GOOD.source_url, title: "x", snippet: "an unrelated snippet about something else entirely, nothing to do with entry forty-two" }];
+  assert.match((await verifyDraft(verifyArgs({ fetchText, results: notThere }))).reason, /cannot_fetch_source:not_text/);
+  const otherPage = [{ url: "https://other.example/page", title: "x", snippet: GOOD.quote }];
+  assert.match((await verifyDraft(verifyArgs({ fetchText, results: otherPage }))).reason, /cannot_fetch_source/);
+  const dns = async () => { throw new Error("private_address"); };
+  assert.match((await verifyDraft(verifyArgs({ fetchText: dns, results: inSnippet }))).reason, /cannot_fetch_source:private_address/, "an internal address is never rescued by a snippet");
+});
+
+test("rateDraft: a weak (unverified by the server) draft is told to be opened by hand", () => {
+  const r = rateDraft({ note: "As of 2026-12-06: the court docket lists case T-57/2 for 1,250 EUR.", fact: "x", link: "https://curia.europa.eu/doc.pdf", question: "Will the court dismiss case T-57/2?", weak: true }, "2026-12-07");
+  assert.ok(r.checks[0].text.includes("OPEN THE LINK YOURSELF"));
+  assert.equal(r.checks[0].ok, false);
+});
+
+test("select: skips configured categories (sports by default in the service)", () => {
+  const picks = selectCandidates([mkt("0xsport", { category: "sports" }), mkt("0xvote", { category: "votes_government" })], {}, NOW, { limit: 5, skipCategories: ["sport"] });
+  assert.deepEqual(picks.map((p) => p.address), ["0xvote"]);
+  assert.equal(selectCandidates([mkt("0xsport", { category: "sports" })], {}, NOW, { limit: 5 }).length, 1, "no skip list means no filtering");
+});
