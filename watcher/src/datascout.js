@@ -7,6 +7,7 @@ import { safeFetchJson } from "./safefetch.js";
 export const DATA_HOSTS = new Set(["api.water.noaa.gov", "data.elexon.co.uk"]);
 export const MAX_LIVE_AGE_MS = 3 * 3600_000; // an observed or published reading older than this is stale
 export const MAX_FORECAST_AGE_MS = 12 * 3600_000; // a forecast is usable if it was issued within this long ago
+export const MAX_RIVER_FORECAST_AGE_MS = 24 * 3600_000; // river forecasts are issued once or twice a day and change slowly
 
 export const fetchOfficialJson = (url, opts = {}) => safeFetchJson(url, { allowHosts: DATA_HOSTS, ...opts });
 
@@ -83,7 +84,7 @@ const gaugeSource = {
     const url = `https://api.water.noaa.gov/nwps/v1/gauges/${p.id}/stageflow`;
     const g = parseNwpsStageflow(await fetchJson(url));
     if (p.target <= now) return { skip: "target_time_passed" };
-    if (!Number.isFinite(g.forecastIssued) || now - g.forecastIssued > MAX_FORECAST_AGE_MS) return { skip: "forecast_stale" };
+    if (!Number.isFinite(g.forecastIssued) || now - g.forecastIssued > MAX_RIVER_FORECAST_AGE_MS) return { skip: "forecast_stale" };
     const f = forecastAt(g.forecast, p.target);
     if (!f) return { skip: "no_forecast_for_target_time" };
     const d = decide({ value: f.v, threshold: p.threshold, op: p.op, margin: this.margin });

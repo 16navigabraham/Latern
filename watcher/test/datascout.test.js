@@ -85,9 +85,10 @@ test("gauge: a fresh forecast gives a YES note with exact figures, times, URL an
   assert.equal(r.draft.date, "2026-12-06");
 });
 
-test("gauge: a forecast issued more than 12 h ago, or a target in the past, gives no draft", async () => {
+test("gauge: a forecast issued more than 24 h ago, or a target in the past, gives no draft", async () => {
   const fetchJson = jsonFor({ "/gauges/CIRI2/stageflow": fx("nwps-ciri2-stageflow.json") });
-  assert.deepEqual(await runDataSource(matchDataSource(gaugeMarket), { fetchJson, now: NOW }), { skip: "forecast_stale" }); // 16.5 h old
+  assert.ok((await runDataSource(matchDataSource(gaugeMarket), { fetchJson, now: NOW })).draft); // 16.5 h old: usable for a river
+  assert.deepEqual(await runDataSource(matchDataSource(gaugeMarket), { fetchJson, now: Date.parse("2026-12-07T17:00:00Z") }), { skip: "forecast_stale" }); // 24 h 6 min old
   assert.deepEqual(await runDataSource(matchDataSource(gaugeMarket), { fetchJson, now: Date.parse("2026-12-08T13:00:00Z") }), { skip: "target_time_passed" });
 });
 
@@ -205,7 +206,8 @@ test("scoutOnce: data-scout markets are tried even at 85% odds and with the Meta
 
 test("scoutOnce: stale data gives no draft and no Meta fallback; both-sides and repeats are refused", async () => {
   const metaCalls = { n: 0 };
-  const stale = jsonFor({ stageflow: fx("nwps-ciri2-stageflow.json") });
+  const old = fx("nwps-ciri2-stageflow.json");
+  const stale = jsonFor({ stageflow: { ...old, forecast: { ...old.forecast, issuedTime: "2026-12-06T08:00:00Z" } } }); // 25 h old
   const a = agentWith({ markets: [raw("0xg", GAUGE_Q, 0.855, [])], fetchJson: stale, metaCalls });
   assert.match(await a.agent.scoutOnce(), /no draft \(forecast_stale\)/);
   assert.equal(metaCalls.n, 0);
