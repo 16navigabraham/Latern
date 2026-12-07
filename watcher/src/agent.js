@@ -108,7 +108,7 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
 
   const draftButtons = (id) => [[{ text: "Approve and submit", callback_data: `ok:${id}` }, { text: "Skip", callback_data: `no:${id}` }]];
   const draftText = (d) => {
-    const r = rateDraft({ note: d.note, fact: d.fact, link: d.link, question: d.question, weak: d.weak }, today());
+    const r = rateDraft({ note: d.note, fact: d.fact, link: d.link, question: d.question, weak: d.weak, quote: d.quote }, today());
     const list = r.checks.map((c) => `${c.ok ? "YES" : "NO "}  ${c.text}`).join("\n");
     return `DRAFT ${d.id}\nMarket: ${clip(d.question, 220)}\nYES odds: ${Math.round((d.yes ?? 0) * 100)}%  |  This evidence points: ${String(d.direction).toUpperCase()}\nCutoff: ${d.cutoffAt ? lagos(Date.parse(d.cutoffAt)) + " Lagos" : "unknown"}\n\nQUICK CHECK (${r.good} of ${r.total})\n${list}\nMy suggestion: ${r.verdict}\n(Hints only. Delphi's judge decides what pays.)\n\nNOTE THAT WILL BE SUBMITTED:\n${d.note}\n\nOpen the link first. Approving uses 1 of 3 slots on this market. Expires in 12 hours.`;
   };
@@ -116,7 +116,7 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, n
   async function createDraft(m, d, hash, weak = false) {
     const id = crypto.randomBytes(3).toString("hex");
     const note = composeNote(d);
-    const draft = { id, market: m.address, question: m.question, yes: m.yes, cutoffAt: m.cutoffAt, fact: d.fact, weak, direction: d.direction, link: d.source_url, note, hash, createdAt: now(), status: "pending", key: idempotencyKey(m.address, note) };
+    const draft = { id, market: m.address, question: m.question, yes: m.yes, cutoffAt: m.cutoffAt, fact: d.fact, quote: d.quote, weak, direction: d.direction, link: d.source_url, note, hash, createdAt: now(), status: "pending", key: idempotencyKey(m.address, note) };
     st().drafts = { ...(st().drafts ?? {}), [id]: draft };
     st().factHashes = [...(st().factHashes ?? []), hash].slice(-300);
     const sent = await tg.send(draftText(draft), draftButtons(id));

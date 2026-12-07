@@ -70,6 +70,8 @@ Current YES probability: ${Math.round((m.yes ?? 0.5) * 100)}%.
 Evidence cutoff: ${m.cutoffAt ?? "unknown"}.
 Sources the forecaster ALREADY reads (do NOT use or repeat these): ${m.dataSources.length ? m.dataSources.join(", ") : "none listed"}.
 ${already}
+THE FACT MUST BE ABOUT THIS EVENT ITSELF. The quoted sentence should itself mention the subject of the question (its named people, bodies, places or items). General context about an organisation, a country or an industry does not count, and neither does a fact that only helps if the reader adds a chain of reasoning. Prefer the primary record of the decision or event: the agenda or report for the meeting, the filing, the register entry, the official data release.
+
 WHAT PAYS: a fact only earns a reward if it MOVES the forecast. Generic background, definitions, how a data series works, or restating the question earn nothing. Prefer a fresh official reading compared directly with the threshold in the question (how far above or below it is, and what would have to change), a status change on a primary record, or a calculation on official data with the inputs shown.
 
 TASK: Use web search to find ONE specific, dated, checkable fact that bears on how this question resolves and that is NOT widely reported. Good: a figure or status from a primary record (a regulator, statistics office, court docket, official gazette, company filing, release tracker), a calculation on official data, local or niche sources. Bad: widely reported news, a scheduled event everyone knows, opinion, other prediction markets or bookmaker odds, "nothing has changed".
@@ -181,8 +183,23 @@ function stripDates(t) {
     .replace(new RegExp(`\\b${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?`, "gi"), " ");
 }
 
+const SUBJECT_STOP = new Set(["will","does","did","would","could","should","the","and","for","per","dec","jan","feb","mar","apr","may","jun","jul","aug","sep","sept","oct","nov","utc","cet","gmt","eet","pst","est","yes","not","than","least","most","more","less","over","under","above","below","before","after","there","their","that","this","these","those","with","from","into","what","which","when","where","who","whom","whose","its","are","was","were","has","have","had","any","all","each","other","only","also","then","both","either","neither","than","too","very","can","may","must","shall","but","nor","yet","one","two","three","four","five","six","seven","eight","nine","ten","new","old","per","vs","ever","day","week","month","year","half","hour","minute","second","time","period","date","result","results","official","officially","announce","announced","announces","report","reports","reported","show","shows","showing","shown","per","its","their","his","her","our","your","my"]);
+
+/** Named things in the question (capitalised words), minus generic words. These are the market's subject. */
+export function subjectTokens(question) {
+  const words = [...String(question ?? "").matchAll(/[\p{L}][\p{L}'\u2019-]*/gu)].map((m) => m[0]);
+  const out = [];
+  words.forEach((w, i) => {
+    const bare = w.replace(/['\u2019]s$/i, "").replace(/^[-']+|[-']+$/g, "");
+    if (bare.length < 3 || !/^\p{Lu}/u.test(bare)) return;
+    if (i === 0 || SUBJECT_STOP.has(bare.toLowerCase())) return;
+    if (!out.some((x) => x.toLowerCase() === bare.toLowerCase())) out.push(bare);
+  });
+  return out;
+}
+
 /** Plain-language checks on a draft, so a non-expert can decide in seconds. These are hints, not proof: only Delphi's judge decides what pays. */
-export function rateDraft({ note, fact, link, question, weak }, today) {
+export function rateDraft({ note, fact, link, question, weak, quote }, today) {
   const text = `${fact ?? ""} ${note ?? ""}`;
   const date = (note ?? "").match(/As of (\d{4}-\d{2}-\d{2})/)?.[1];
   const checks = [];
@@ -194,6 +211,13 @@ export function rateDraft({ note, fact, link, question, weak }, today) {
   // a date is not a measurement: strip dates before looking for a number
   const bare = stripDates(text);
   checks.push(/\d/.test(bare) ? { ok: true, text: "Has a specific number (a measurement, not just a date)" } : { ok: false, text: "No specific number besides dates: sounds like background, not a measurement" });
+  const q = quote ?? (note ?? "").match(/Quoted from the source: "([\s\S]*?)"\s*\n/)?.[1] ?? "";
+  const subject = subjectTokens(question);
+  if (q && subject.length) {
+    const lower = q.toLowerCase();
+    const hit = subject.filter((t) => lower.includes(t.toLowerCase()));
+    checks.push(hit.length ? { ok: true, text: `The quoted sentence itself mentions the market's subject (${hit.slice(0, 3).join(", ")})` } : { ok: false, text: `The quoted sentence never mentions what the market is about (${subject.slice(0, 4).join(", ")}): the link to the market is only the model's reasoning` });
+  }
   const nums = [...stripDates(String(question ?? "")).matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => m[0].replace(/,/g, "")).filter((n) => n.length >= 2);
   if (nums.length) {
     const flat = text.replace(/,/g, "");

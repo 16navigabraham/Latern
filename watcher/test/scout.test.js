@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseResponse } from "../src/meta.js";
-import { selectCandidates, buildPrompt, extractJson, parseDraft, composeNote, verifyDraft, rateDraft, samePage } from "../src/scout.js";
+import { selectCandidates, buildPrompt, extractJson, parseDraft, composeNote, verifyDraft, rateDraft, samePage, subjectTokens } from "../src/scout.js";
 import { htmlToText, quoteInText } from "../src/html.js";
 import { isPrivateIp, assertPublicUrl, safeFetchText } from "../src/safefetch.js";
 
@@ -232,4 +232,25 @@ test("select: skips configured categories (sports by default in the service)", (
   const picks = selectCandidates([mkt("0xsport", { category: "sports" }), mkt("0xvote", { category: "votes_government" })], {}, NOW, { limit: 5, skipCategories: ["sport"] });
   assert.deepEqual(picks.map((p) => p.address), ["0xvote"]);
   assert.equal(selectCandidates([mkt("0xsport", { category: "sports" })], {}, NOW, { limit: 5 }).length, 1, "no skip list means no filtering");
+});
+
+test("rateDraft: the Brighton draft (general budget news for a specific Cabinet decision) is now suggested for skipping", () => {
+  const note = `As of 2026-12-02: On 2 December 2026 Brighton & Hove City Council said its draft budget forecasts a \u00a3342 million Net General Fund budget with \u00a318.4 million savings.
+Source: Brighton & Hove City Council, https://www.brighton-hove.gov.uk/news/2026/council-publishes-draft-202728-budget
+Quoted from the source: "The draft budget forecasts a Net General Fund budget of \u00a3342 million, with proposed savings of \u00a318.4 million in 2027/8, increasing to total \u00a352 million by 2030/31."
+Why it matters for this market: a council committing to savings is less likely to approve the extra money.`;
+  const r = rateDraft({ note, fact: "On 2 December 2026 Brighton & Hove City Council said its draft budget forecasts a \u00a3342 million budget", link: "https://www.brighton-hove.gov.uk/news/2026/council-publishes-draft-202728-budget", question: "Will Brighton & Hove City Council's Cabinet decide on Dec 10, 2026 to proceed with building the Withdean pool by approving extra capital?" }, "2026-12-07");
+  assert.ok(r.checks.some((c) => !c.ok && /never mentions what the market is about/.test(c.text)));
+  assert.match(r.verdict, /skip/);
+});
+
+test("rateDraft: a quote that names the market's subject passes that check", () => {
+  const note = 'As of 2026-12-06: x 41,900.\nQuoted from the source: "The Cabinet report recommends approving the additional capital for the Withdean pool."\nWhy it matters: y';
+  const r = rateDraft({ note, fact: "The Cabinet report recommends approval", link: "https://democracy.brighton-hove.gov.uk/doc", question: "Will Brighton & Hove City Council's Cabinet approve extra capital for the Withdean pool?" }, "2026-12-07");
+  assert.ok(r.checks.some((c) => c.ok && /itself mentions the market's subject/.test(c.text)));
+});
+
+test("subjectTokens: named things only, not the first word, months or filler", () => {
+  assert.deepEqual(subjectTokens("Will Pierre C\u00e9r\u00e9 (NDP) win the Dec 7, 2026 by-election in Rosemont\u2013La Petite-Patrie, per Elections Canada?"), ["Pierre", "C\u00e9r\u00e9", "NDP", "Rosemont", "Petite-Patrie", "Elections", "Canada"]);
+  assert.ok(!subjectTokens("Will it rain in Dec?").includes("Dec"));
 });
