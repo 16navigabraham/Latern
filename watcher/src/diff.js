@@ -1,6 +1,6 @@
 // Pure decision logic: given what we saw before and what we see now, which alerts to send.
 // No network, no clock reads (time is passed in), so it can be tested exactly.
-import { END_AT } from "./format.js";
+import { END_AT, usdc } from "./format.js";
 
 export const CUTOFF_WARN_MS = 3 * 3600_000;
 export const TERMINAL = new Set(["judged", "rejected", "failed", "unmatched"]);
@@ -10,8 +10,13 @@ export function normalizeMarket(m, now = Date.now()) {
   let open;
   if (typeof m.evidenceOpen === "boolean") open = m.evidenceOpen;
   else open = (m.status ? m.status === "open" : true) && (cutoffAt ? Date.parse(cutoffAt) > now : true);
-  const pots = m.potsRemaining === undefined || m.potsRemaining === null ? "unknown" : typeof m.potsRemaining === "object" ? JSON.stringify(m.potsRemaining).slice(0, 120) : String(m.potsRemaining);
+  const left = m.potsRemaining && typeof m.potsRemaining === "object" ? m.potsRemaining : null;
+  const j = left && Number.isFinite(Number(left.judgement)) ? Number(left.judgement) : null;
+  const pots = left ? `judgement ${usdc(left.judgement)} USDC, settlement ${usdc(left.settlement)} USDC` : m.potsRemaining === undefined || m.potsRemaining === null ? "unknown" : String(m.potsRemaining).slice(0, 80);
   return {
+    criteria: typeof m.resolutionCriteria === "string" ? m.resolutionCriteria : "",
+    closesAt: m.closesAt ?? null,
+    potJudgement: j,
     address: String(m.address ?? m.id ?? "").toLowerCase(),
     question: m.question ?? "",
     yes: typeof m.odds?.yes === "number" ? m.odds.yes : null,

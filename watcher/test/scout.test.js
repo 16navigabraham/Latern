@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseResponse } from "../src/meta.js";
-import { selectCandidates, buildPrompt, extractJson, parseDraft, composeNote, verifyDraft, rateDraft } from "../src/scout.js";
+import { selectCandidates, buildPrompt, extractJson, parseDraft, composeNote, verifyDraft, rateDraft, samePage } from "../src/scout.js";
 import { htmlToText, quoteInText } from "../src/html.js";
 import { isPrivateIp, assertPublicUrl, safeFetchText } from "../src/safefetch.js";
 
@@ -116,7 +116,7 @@ test("verify: a URL the model never retrieved is thrown away (even if the page e
 
 test("verify: a source the forecaster already reads, a future date, an unclear direction, both sides, a repeat: all refused", async () => {
   const d = verifyArgs().draft;
-  assert.equal((await verifyDraft(verifyArgs({ market: { address: "0xm", dataSources: ["https://register.example.gov/"] } }))).reason, "source_already_listed_for_market");
+  assert.equal((await verifyDraft(verifyArgs({ market: { address: "0xm", dataSources: ["https://www.register.example.gov/entry/42?lang=e#top"] } }))).reason, "source_already_listed_for_market");
   assert.equal((await verifyDraft(verifyArgs({ draft: { ...d, date: "2026-12-09" } }))).reason, "date_in_future");
   assert.equal((await verifyDraft(verifyArgs({ draft: { ...d, direction: "unclear" } }))).reason, "direction_unclear");
   assert.equal((await verifyDraft(verifyArgs({ state: { directions: { "0xm": "no" } } }))).reason, "would_submit_both_sides");
@@ -184,4 +184,26 @@ test("rateDraft: dates do not count as numbers; a question without a number skip
   const border = rateDraft({ note: "As of 2026-12-06: the register lists 1,250 active licences.", fact: "1,250 active licences", link: "https://register.example.gov/licences", question: "Will it list over 1,200 licences?" }, "2026-12-07");
   assert.equal(border.good, border.total - 1);
   assert.match(border.verdict, /Borderline/);
+});
+
+test("a newer page from the same publisher as a listed source is allowed (only the exact listed page is priced in)", async () => {
+  const market = { address: "0xm", dataSources: ["https://register.example.gov/"] };
+  assert.equal((await verifyDraft(verifyArgs({ market }))).ok, true);
+  assert.equal(samePage("https://a.example/x/", "https://www.a.example/x?y=1"), true);
+  assert.equal(samePage("https://a.example/x", "https://a.example/y"), false);
+});
+
+test("the market's resolution criteria reach the model verbatim, and the model must say which part the fact bears on", () => {
+  const p = buildPrompt({ question: "Will Z win?", criteria: "Resolution criteria:\n- \"Yes\": Wins if Elections Canada confirms Z was declared elected.", yes: 0.4, cutoffAt: "x", dataSources: [] }, "2026-12-07");
+  assert.match(p, /RESOLUTION CRITERIA/);
+  assert.match(p, /Elections Canada confirms Z was declared elected/);
+  assert.match(p, /which part of the resolution criteria/);
+});
+
+test("select: skips an empty judgement pot and prefers the market with more pot left", () => {
+  const m = (a, j) => mkt(a, { resolutionCriteria: "c", potsRemaining: { judgement: String(j), settlement: "30000000" } });
+  const picks = selectCandidates([m("0xsmall", 2_000_000), m("0xbig", 17_000_000), m("0xempty", 200_000)], {}, NOW, { limit: 5 });
+  assert.deepEqual(picks.map((p) => p.address), ["0xbig", "0xsmall"]);
+  assert.equal(picks[0].criteria, "c");
+  assert.match(picks[0].pots, /judgement 17 USDC, settlement 30 USDC/);
 });

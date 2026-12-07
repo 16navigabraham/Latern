@@ -5,6 +5,19 @@ import { htmlToText, quoteInText } from "./html.js";
 
 export const MIN_HOURS_LEFT = 6;
 export const MAX_PER_MARKET = 3;
+export const MIN_POT_BASE = 1_000_000; // 1 USDC left in the judgement pot
+
+/** The same page, ignoring www, the query string, the fragment and a trailing slash. */
+export function samePage(a, b) {
+  try {
+    const x = new URL(a);
+    const y = new URL(b);
+    const norm = (u) => `${u.hostname.replace(/^www\./, "").toLowerCase()}${u.pathname.replace(/\/+$/, "").toLowerCase()}`;
+    return norm(x) === norm(y);
+  } catch {
+    return false;
+  }
+}
 
 const hostOf = (u) => {
   try {
@@ -23,15 +36,20 @@ export function selectCandidates(rawMarkets, state, now, { limit = 2, cooldownMs
     .filter(({ norm }) => {
       if (!norm.address || !norm.open) return false;
       if (typeof norm.yes !== "number" || norm.yes < 0.2 || norm.yes > 0.8) return false;
+      if (norm.potJudgement !== null && norm.potJudgement < MIN_POT_BASE) return false; // an empty pot pays nothing
       if (norm.cutoffAt && Date.parse(norm.cutoffAt) - now < MIN_HOURS_LEFT * 3600_000) return false;
       if ((counts[norm.address] ?? 0) >= MAX_PER_MARKET) return false;
       if (scouted[norm.address] && now - scouted[norm.address] < cooldownMs) return false;
       return true;
     })
     .sort((a, b) => {
+      // a submission can take at most half of what is left in the pot, so a bigger pot is worth more
+      const pa = a.norm.potJudgement ?? 0;
+      const pb = b.norm.potJudgement ?? 0;
+      if (pa !== pb) return pb - pa;
       const la = Date.parse(a.raw.listedAt ?? 0) || 0;
       const lb = Date.parse(b.raw.listedAt ?? 0) || 0;
-      if (la !== lb) return lb - la; // newest listing first: early evidence earns most
+      if (la !== lb) return lb - la;
       return Math.abs(a.norm.yes - 0.5) - Math.abs(b.norm.yes - 0.5);
     })
     .slice(0, limit)
@@ -45,6 +63,8 @@ export function buildPrompt(m, today, previous = []) {
   return `You research evidence for a prediction market. Today is ${today} (UTC).
 
 MARKET QUESTION: ${m.question}
+RESOLUTION CRITERIA (this is exactly what the judge reads. Your fact must bear on THIS text, not just the question):
+${m.criteria ? m.criteria.slice(0, 1800) : "(not provided: use the question)"}
 Current YES probability: ${Math.round((m.yes ?? 0.5) * 100)}%.
 Evidence cutoff: ${m.cutoffAt ?? "unknown"}.
 Sources the forecaster ALREADY reads (do NOT use or repeat these): ${m.dataSources.length ? m.dataSources.join(", ") : "none listed"}.
@@ -57,6 +77,7 @@ RULES:
 - The fact must be published on or before ${today}, from a page you actually retrieved.
 - Give the EXACT sentence from the page that states the fact, copied word for word (30 to 300 characters). It will be checked against the page text.
 - Never invent or guess a fact, date, number or URL. If you cannot find a new checkable fact, say so.
+- In "why", name which part of the resolution criteria the fact bears on and how.
 - Say which way it points: "yes", "no" or "unclear".
 
 Reply with ONLY one JSON object, no other text:
@@ -126,7 +147,8 @@ export async function verifyDraft({ draft, market, citations, results, today, st
   if (draft.date > today) return { ok: false, reason: "date_in_future" };
   const host = hostOf(draft.source_url);
   if (!host) return { ok: false, reason: "bad_source_url" };
-  if ((market.dataSources ?? []).some((s) => hostOf(s) === host)) return { ok: false, reason: "source_already_listed_for_market" };
+  // the exact pages the forecaster already reads are priced in; a newer page from the same publisher is a different fact
+  if ((market.dataSources ?? []).some((s) => samePage(s, draft.source_url))) return { ok: false, reason: "source_already_listed_for_market" };
   const existing = state.directions?.[market.address];
   if (draft.direction === "unclear") return { ok: false, reason: "direction_unclear" };
   if (existing && existing !== draft.direction) return { ok: false, reason: "would_submit_both_sides" };
