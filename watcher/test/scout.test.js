@@ -25,13 +25,13 @@ test("meta: parses answer text, citations and raw search hits from a Responses A
   assert.deepEqual(parseResponse({}).citations, []);
 });
 
-test("select: open, 20-80% odds, 6h+ before cutoff, slots left, not scouted lately; newest first", () => {
+test("select: open, 20-80% odds, 2h+ before cutoff, slots left, not scouted lately; newest first", () => {
   const markets = [
     mkt("0xGOOD1", { listedAt: "2026-12-05T00:00:00Z" }),
     mkt("0xGOOD2", { listedAt: "2026-12-06T12:00:00Z" }),
     mkt("0xHIGH", { odds: { yes: 0.95, no: 0.05 } }),
     mkt("0xLOW", { odds: { yes: 0.1, no: 0.9 } }),
-    mkt("0xCLOSING", { evidenceCutoffAt: "2026-12-07T14:00:00Z" }),
+    mkt("0xCLOSING", { evidenceCutoffAt: "2026-12-07T11:00:00Z" }),
     mkt("0xCLOSED", { evidenceOpen: false }),
     mkt("0xFULL"),
     mkt("0xRECENT"),
