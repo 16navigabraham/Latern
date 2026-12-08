@@ -72,9 +72,9 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, f
     }
     const room = cfg.maxPending - pending().length;
     // data-scout markets may sit outside 20-80% (the code decides the direction from the numbers); Meta research keeps 20-80%
-    const wide = selectCandidates(markets, st(), now(), { limit: 100, minYes: 0.05, maxYes: 0.95, skipCategories: cfg.scoutSkipCategories ?? [] });
+    const wide = selectCandidates(markets, st(), now(), { limit: 100, minYes: 0.05, maxYes: 0.95, cooldownMs: 3600_000, skipCategories: cfg.scoutSkipCategories ?? [] }); // data scout is free: re-check hourly; model research below keeps its 6 h wait
     const dataPicks = dataScout ? wide.map((m) => ({ m, matched: matchDataSource(m) })).filter((x) => x.matched).slice(0, room) : [];
-    const metaPicks = meta && !capped ? wide.filter((m) => !matchDataSource(m) && m.yes >= 0.2 && m.yes <= 0.8).slice(0, Math.min(2, room)) : [];
+    const metaPicks = meta && !capped ? wide.filter((m) => !matchDataSource(m) && m.yes >= 0.2 && m.yes <= 0.8 && !(st().scouted?.[m.address] && now() - st().scouted[m.address] < 6 * 3600_000)).slice(0, Math.min(2, room)) : [];
     if (!dataPicks.length && !metaPicks.length) return capped ? `Daily research cap (${cfg.metaMaxPerDay}) reached.` : "No market qualifies right now (open, 20-80% odds, 2h+ before cutoff, slots left).";
 
     const report = [];
