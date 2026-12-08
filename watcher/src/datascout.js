@@ -22,10 +22,18 @@ export function parseQuestion(question) {
   const q = String(question ?? "");
   const t = q.match(/(\d{1,2}):(\d{2})\s*UTC\s+on\s+([A-Za-z]{3,9})\.?\s+(\d{1,2}),\s*(\d{4})/);
   const mon = t ? MONTHS[t[3].slice(0, 3).toLowerCase()] : undefined;
-  const target = t && mon !== undefined ? Date.UTC(Number(t[5]), mon, Number(t[4]), Number(t[1]), Number(t[2])) : null;
+  // some questions give a settlement period instead of a clock time ("for Dec 9, 2026 settlement period 36"): GB periods are 30 minutes from 00:00, which is UTC in winter
+  let target = t && mon !== undefined ? Date.UTC(Number(t[5]), mon, Number(t[4]), Number(t[1]), Number(t[2])) : null;
+  if (target === null) {
+    const sp = q.match(/for\s+([A-Za-z]{3,9})\.?\s+(\d{1,2}),\s*(\d{4})\s+settlement\s+period\s+(\d{1,2})\b/i);
+    const smon = sp ? MONTHS[sp[1].slice(0, 3).toLowerCase()] : undefined;
+    const period = sp ? Number(sp[4]) : 0;
+    const winter = smon === 10 || smon === 11 || smon === 0 || smon === 1; // GB local time equals UTC only in winter
+    if (sp && winter && period >= 1 && period <= 48) target = Date.UTC(Number(sp[3]), smon, Number(sp[2])) + (period - 1) * 30 * 60_000;
+  }
   const th = q.match(/(\d[\d,]*(?:\.\d+)?)\s*(ft|MW)\b/i);
   let op = null;
-  if (/≥|>=|at least|at or above|or higher|or above/i.test(q)) op = "ge";
+  if (/≥|>=|at least|at or above|or higher|or above|\d\s*(?:MW|ft)\s*\+/i.test(q)) op = "ge";
   else if (/≤|<=|at most|or lower|or below/i.test(q)) op = "le";
   else if (/\b(below|under|less than)\b|</i.test(q)) op = "lt";
   else if (/\b(above|over|exceeds?|greater than)\b|>/i.test(q)) op = "gt";

@@ -12,7 +12,7 @@ const clip = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + "…"
 export function summarizeScout(report) {
   const text = String(report ?? "");
   if (/^(Scout is off|The competition is closed|Paused|Outside scouting|\d+ drafts? (is|are) waiting|Daily research cap|Could not read|No market qualifies|A research run)/.test(text)) return null;
-  const lines = text.split("\n").filter((l) => l.includes(": "));
+  const lines = text.split("\n").filter((l) => l.includes(": ") && !/already (submitted on this market|waiting)/.test(l)); // skips that looked at nothing are not research
   if (!lines.length) return null;
   const drafts = lines.filter((l) => /draft sent to you/.test(l)).length;
   return `Scout ran: ${lines.length} market(s) looked at, ${drafts} draft(s) sent to you, ${lines.length - drafts} dropped or rejected.`;

@@ -369,3 +369,10 @@ test("summarizeScout: one short line after real research, silence otherwise", as
   const r = summarizeScout("Will A happen?: draft sent to you\nWill B happen?: rejected by the fact-check (quote_not_on_page)\nWill C happen?: data scout: no draft (forecast_stale)");
   assert.equal(r, "Scout ran: 3 market(s) looked at, 1 draft(s) sent to you, 2 dropped or rejected.");
 });
+
+test("summarizeScout: markets skipped because they were already handled do not count as research", async () => {
+  const { summarizeScout } = await import("../src/agent.js");
+  assert.equal(summarizeScout("Will A?: data scout: already submitted on this market"), null);
+  assert.equal(summarizeScout("Will A?: data scout: a draft is already waiting"), null);
+  assert.equal(summarizeScout("Will A?: data scout: already submitted on this market\nWill B?: data scout: no draft (forecast_stale)"), "Scout ran: 1 market(s) looked at, 0 draft(s) sent to you, 1 dropped or rejected.");
+});

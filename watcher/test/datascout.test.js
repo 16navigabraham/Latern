@@ -228,3 +228,14 @@ test("scoutOnce: no data note on a market that already has a submission", async 
   assert.match(await a.agent.scoutOnce(), /already submitted on this market/);
   assert.equal(a.sent.length, 0);
 });
+
+test("parseQuestion: a settlement period and a 'MW+' threshold (the Dec 9 Elexon wording) are understood", () => {
+  const q = parseQuestion("Will Elexon Insights publish a GB INDO of 39,700 MW+ for Dec 9, 2026 settlement period 36 by Dec 10 01:15 UTC?");
+  assert.equal(q.target, Date.UTC(2026, 11, 9, 17, 30));
+  assert.equal(q.threshold, 39700);
+  assert.equal(q.op, "ge");
+  assert.equal(q.unit, "MW");
+  const m = matchDataSource({ address: "0xa", question: "Will Elexon Insights publish a GB INDO of 39,700 MW+ for Dec 9, 2026 settlement period 36 by Dec 10 01:15 UTC?", dataSources: ["https://bmrs.elexon.co.uk/demand-outturn"] });
+  assert.equal(m.source.id, "elexon-indo");
+  assert.equal(parseQuestion("Will Elexon publish INDO of 39,700 MW+ for Jul 9, 2026 settlement period 36?").target, null); // summer: periods are not UTC, so no guess
+});
