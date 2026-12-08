@@ -18,7 +18,7 @@ export function loadConfig(env = process.env) {
     scoutFromUtc: num(env.SCOUT_FROM_UTC, 5), // 06:00 Lagos
     scoutToUtc: num(env.SCOUT_TO_UTC, 21), // 22:00 Lagos
     maxPending: num(env.MAX_PENDING_DRAFTS, 3),
-    metaMaxPerDay: num(env.META_MAX_CALLS_PER_DAY, 36),
+    metaMaxPerDay: num(env.META_MAX_CALLS_PER_DAY, 0), // Meta research is OFF by default (it uses shared credits); the data scout never calls Meta. Set META_MAX_CALLS_PER_DAY to turn it on,
     // sports facts (form, results) are widely reported and almost always priced in: skipped by default
     scoutSkipCategories: String(env.SCOUT_SKIP_CATEGORIES ?? "sport").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
     version: env.DEPLOY_SHA ? String(env.DEPLOY_SHA).slice(0, 7) : "dev",

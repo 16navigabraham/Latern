@@ -217,7 +217,7 @@ Only your chat works. Anyone else is ignored without a reply.
 - **One file writes to Delphi** ([`submit.js`](watcher/src/submit.js)), and only after Approve. The read client ([`delphi.js`](watcher/src/delphi.js)) makes GET requests only.
 - **No private key, no funds.** The Evidence API needs only an API key. The agent cannot trade.
 - **Secrets** live only in GitHub Actions secrets and the VM's `.env` (owner-only permissions). `.env` and logs are git-ignored.
-- **Bounded cost:** at most 36 research calls a day, 3 drafts waiting, drafts expire after 12 hours.
+- **Bounded cost:** Meta research is off by default (`META_MAX_CALLS_PER_DAY=0`), so the model is never called unless you set a daily cap; the data scout needs no model. At most 3 drafts wait, and drafts expire after 12 hours.
 
 ## Deployment
 
