@@ -221,3 +221,10 @@ test("scoutOnce: stale data gives no draft and no Meta fallback; both-sides and 
   for (const d of Object.values(c.store.state.drafts)) d.status = "skipped";
   assert.match(await c.agent.scoutOnce(), /already_drafted/);
 });
+
+test("scoutOnce: no data note on a market that already has a submission", async () => {
+  const fetchJson = jsonFor({ "datasets/NDF": fx("elexon-ndf-dataset.json") });
+  const a = agentWith({ markets: [raw("0xe", ELEXON_Q, 0.61, [])], fetchJson, metaCalls: { n: 0 }, state: { counts: { "0xe": 1 } } });
+  assert.match(await a.agent.scoutOnce(), /already submitted on this market/);
+  assert.equal(a.sent.length, 0);
+});

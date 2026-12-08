@@ -86,6 +86,11 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, f
         report.push(`${clip(m.question, 60)}: data scout: a draft is already waiting`);
         continue;
       }
+      // a second data note on a market that already has a submission adds nothing the first did not say
+      if ((st().counts?.[m.address] ?? 0) > 0) {
+        report.push(`${clip(m.question, 60)}: data scout: already submitted on this market`);
+        continue;
+      }
       log(`datascout: ${matched.source.id} for ${m.address} "${clip(m.question, 80)}"`);
       const res = await runDataSource(matched, { fetchJson, fetchText: fetchRaw, now: now() });
       if (res.skip) {

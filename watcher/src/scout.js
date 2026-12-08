@@ -153,7 +153,7 @@ export function precheckDraft({ draft, market, state }) {
   const existing = state.directions?.[market.address];
   if (draft.direction === "unclear") return { ok: false, reason: "direction_unclear" };
   if (existing && existing !== draft.direction) return { ok: false, reason: "would_submit_both_sides" };
-  const hash = factHash(market.address, draft.fact);
+  const hash = factHash(market.address, draft.identity ?? draft.fact); // a data-scout draft is identified by what it says (source, issue time, value), not by its context lines
   if ((state.factHashes ?? []).includes(hash)) return { ok: false, reason: "already_drafted" };
   return { ok: true, hash };
 }

@@ -69,3 +69,15 @@ test("safeFetchAllowedText: https, allow-listed host, text only, no redirects, s
   await assert.rejects(safeFetchAllowedText("https://raw.githubusercontent.com/x", { allowHosts: allow, fetchFn: async () => ({ ...ok, ok: false, status: 302 }), lookup }), /http_302/);
   await assert.rejects(safeFetchAllowedText("https://raw.githubusercontent.com/x", { allowHosts: allow, fetchFn: async () => ({ ...ok, headers: new Headers({ "content-type": "application/pdf" }) }), lookup }), /not_text/);
 });
+
+test("a data draft is identified by what it says: only a changed context line is not a new fact", async () => {
+  const { precheckDraft, factHash } = await import("../src/scout.js");
+  const d1 = { fact: "forecast 15.6 ft ... latest observed 14.94 ft", identity: "nws-gauge|VCKM6|2026-12-09T12:00:00Z|2026-12-07T16:24:00Z|15.6", direction: "yes", source_url: "https://api.water.noaa.gov/x" };
+  const d2 = { ...d1, fact: "forecast 15.6 ft ... latest observed 15.04 ft" };
+  const m = { address: "0xv", dataSources: [] };
+  const first = precheckDraft({ draft: d1, market: m, state: {} });
+  assert.equal(first.ok, true);
+  assert.equal(precheckDraft({ draft: d2, market: m, state: { factHashes: [first.hash] } }).reason, "already_drafted");
+  const reissued = { ...d1, identity: "nws-gauge|VCKM6|2026-12-09T12:00:00Z|2026-12-08T04:24:00Z|15.9" };
+  assert.equal(precheckDraft({ draft: reissued, market: m, state: { factHashes: [first.hash] } }).ok, true);
+});
