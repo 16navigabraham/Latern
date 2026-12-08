@@ -30,6 +30,9 @@ test("k8s: planned a day before the deadline gives a YES draft that says it is a
   assert.equal(r.draft.direction, "yes");
   assert.match(r.draft.fact, /SCHEDULE, not a confirmation/);
   assert.match(r.draft.fact, /2026-12-09/);
+  assert.equal(r.draft.quote, "Kubernetes v1.38 Release Information ... v1.38.0-rc.1 released | Branch Manager | Wednesday 9th December 2026 | week 15");
+  assert.ok(SCHEDULE.includes("Kubernetes v1.38 Release Information"), "the title is really on the page");
+  assert.ok(SCHEDULE.replace(/\s+/g, " ").includes("v1.38.0-rc.1 released | Branch Manager | Wednesday 9th December 2026"), "the quote is really on the page");
   assert.equal(r.draft.source_url, "https://raw.githubusercontent.com/kubernetes/sig-release/master/releases/release-1.38/README.md");
   const note = composeNote(r.draft);
   assert.match(note, /can slip/);

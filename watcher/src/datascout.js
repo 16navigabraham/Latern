@@ -178,15 +178,22 @@ const elexonSource = {
 
 const ORD = /(\d{1,2})(?:st|nd|rd|th)?/;
 
-/** One row of the release schedule table: "| v1.38.0-rc.1 released | Branch Manager | Wednesday 9th December 2026 |" -> the planned day (UTC midnight) or null. */
-export function parseK8sScheduleRow(markdown, tag) {
+/** The schedule table row for a release, whitespace collapsed ("v1.38.0-rc.1 released | Branch Manager | Wednesday 9th December 2026 | week 15"), and its planned day (UTC midnight). */
+export function findK8sScheduleRow(markdown, tag) {
   const esc = tag.replace(/[.\-+]/g, "\\$&");
   const row = String(markdown ?? "").split("\n").find((l) => new RegExp(`\\|\\s*\\**\\s*${esc}\\s+released`, "i").test(l));
   if (!row) return null;
   const d = row.match(new RegExp(`(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\\s+${ORD.source}\\s+([A-Za-z]{3,9})\\s+(\\d{4})`));
   const mon = d ? MONTHS[d[2].slice(0, 3).toLowerCase()] : undefined;
   if (!d || mon === undefined) return null;
-  return Date.UTC(Number(d[3]), mon, Number(d[1]));
+  const text = row.split("|").map((c) => c.replace(/\*\*/g, "").replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 4).join(" | ");
+  const title = String(markdown).match(/^title:\s*"([^"\n]+)"/m)?.[1]?.trim();
+  return { planned: Date.UTC(Number(d[3]), mon, Number(d[1])), text, title, dayText: d[0].replace(/\s+/g, " ") };
+}
+
+/** The planned day of a release from the schedule table, or null. */
+export function parseK8sScheduleRow(markdown, tag) {
+  return findK8sScheduleRow(markdown, tag)?.planned ?? null;
 }
 
 const k8sSource = {
@@ -205,8 +212,9 @@ const k8sSource = {
     if (!fetchText) return { skip: "no_text_fetcher" };
     if (p.deadline <= now) return { skip: "target_time_passed" };
     const url = `https://raw.githubusercontent.com/kubernetes/sig-release/master/releases/release-${p.minor}/README.md`;
-    const planned = parseK8sScheduleRow(await fetchText(url), p.tag);
-    if (planned === null) return { skip: "no_schedule_row" };
+    const found = findK8sScheduleRow(await fetchText(url), p.tag);
+    if (!found) return { skip: "no_schedule_row" };
+    const planned = found.planned;
     const plannedEnd = planned + 24 * 3600_000 - 1; // the whole planned day (UTC) is allowed
     let direction;
     if (plannedEnd + this.minLeadMs <= p.deadline) direction = "yes";
@@ -215,7 +223,7 @@ const k8sSource = {
     const day = iso(planned).slice(0, 10);
     const hours = Math.round(((p.deadline - plannedEnd) / 3600_000) * 10) / 10;
     const rel = direction === "yes" ? `the end of that planned day is ${hours} h before the deadline of ${short(p.deadline)}` : `that day is after the deadline of ${short(p.deadline)}`;
-    const fact = `SCHEDULE, not a confirmation: the Kubernetes SIG Release schedule for ${p.minor} plans ${p.tag} for ${day} (UTC day); ${rel}. A planned date can slip, and this does not show that the release exists yet. Direction computed by code: ${direction.toUpperCase()}.`;
+    const fact = `SCHEDULE, not a confirmation: the Kubernetes SIG Release schedule for ${p.minor} plans ${p.tag} for ${found.dayText} (${day}, UTC day); ${rel}. The row on that page reads: \"${found.text}\". A planned date can slip, and this does not show that the release exists yet. Direction computed by code: ${direction.toUpperCase()}.`;
     const today = iso(now).slice(0, 10);
     return {
       sourceName: this.name,
@@ -224,7 +232,7 @@ const k8sSource = {
         date: today,
         source_url: url,
         publisher: "Kubernetes SIG Release (kubernetes/sig-release)",
-        quote: `${p.tag} released | Branch Manager | planned ${day} (kubernetes/sig-release release-${p.minor} README, read ${today})`,
+        quote: found.title ? `${found.title} ... ${found.text}` : found.text,
         why: `The question asks whether ${p.tag} is published by ${short(p.deadline)}. The project's own release schedule plans it for ${day}, and ${rel}. Numbers and dates were fetched and compared by code.`,
         direction,
       },
