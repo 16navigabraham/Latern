@@ -102,3 +102,18 @@ export async function safeFetchJson(raw, { allowHosts, fetchFn = fetch, lookup =
     throw new Error("bad_json");
   }
 }
+
+const MAX_TEXT_BYTES = 1_000_000;
+
+/** Plain-text document from an allow-listed official host (for example a project's release schedule on raw.githubusercontent.com). Same strictness as safeFetchJson. */
+export async function safeFetchAllowedText(raw, { allowHosts, fetchFn = fetch, lookup = dns.lookup, timeoutMs = 15_000 } = {}) {
+  const u = await assertPublicUrl(raw, lookup);
+  if (u.protocol !== "https:") throw new Error("bad_scheme");
+  if (!allowHosts || !allowHosts.has(u.hostname.toLowerCase())) throw new Error("host_not_allowed");
+  const res = await fetchFn(u.toString(), { redirect: "manual", signal: AbortSignal.timeout(timeoutMs), headers: { "User-Agent": "lantern-watcher/1.0 (evidence research)", Accept: "text/plain,text/markdown;q=0.9,*/*;q=0.5" } });
+  if (!res.ok) throw new Error(`http_${res.status}`);
+  if (!/text\//i.test(res.headers.get("content-type") ?? "")) throw new Error("not_text");
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.length > MAX_TEXT_BYTES) throw new Error("too_large");
+  return new TextDecoder("utf-8", { fatal: false }).decode(buf);
+}

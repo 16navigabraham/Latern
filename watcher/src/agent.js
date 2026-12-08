@@ -2,7 +2,7 @@
 import crypto from "node:crypto";
 import { END_AT, lagos, untilText } from "./format.js";
 import { selectCandidates, buildPrompt, parseDraft, composeNote, verifyDraft, precheckDraft, rateDraft } from "./scout.js";
-import { matchDataSource, runDataSource, fetchOfficialJson } from "./datascout.js";
+import { matchDataSource, runDataSource, fetchOfficialJson, fetchOfficialText } from "./datascout.js";
 import { decideSubmit, idempotencyKey } from "./submit.js";
 
 const DRAFT_TTL_MS = 12 * 3600_000;
@@ -18,7 +18,7 @@ export function summarizeScout(report) {
   return `Scout ran: ${lines.length} market(s) looked at, ${drafts} draft(s) sent to you, ${lines.length - drafts} dropped or rejected.`;
 }
 
-export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, fetchJson = fetchOfficialJson, dataScout = true, now = () => Date.now(), log = console.log }) {
+export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, fetchJson = fetchOfficialJson, fetchRaw = fetchOfficialText, dataScout = true, now = () => Date.now(), log = console.log }) {
   const st = () => store.state;
   const save = () => store.save();
   const today = () => new Date(now()).toISOString().slice(0, 10);
@@ -87,7 +87,7 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, f
         continue;
       }
       log(`datascout: ${matched.source.id} for ${m.address} "${clip(m.question, 80)}"`);
-      const res = await runDataSource(matched, { fetchJson, now: now() });
+      const res = await runDataSource(matched, { fetchJson, fetchText: fetchRaw, now: now() });
       if (res.skip) {
         log(`datascout: ${m.address} no draft (${res.skip})`);
         bump(`data_${res.skip}`);
@@ -155,7 +155,7 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, f
 
   const draftButtons = (id) => [[{ text: "Approve and submit", callback_data: `ok:${id}` }, { text: "Skip", callback_data: `no:${id}` }]];
   const draftText = (d) => {
-    const r = rateDraft({ note: d.note, fact: d.fact, link: d.link, question: d.question, weak: d.weak, quote: d.quote }, today());
+    const r = rateDraft({ note: d.note, fact: d.fact, link: d.link, question: d.question, weak: d.weak, quote: d.quote, official: Boolean(d.sourceName) }, today());
     const list = r.checks.map((c) => `${c.ok ? "YES" : "NO "}  ${c.text}`).join("\n");
     const by = d.sourceName ? `Found by: data scout (${d.sourceName}). The numbers were fetched and compared by code, not written by an AI.\n` : "";
     return `DRAFT ${d.id}${d.categoryLabel ? `  [${d.categoryLabel}]` : ""}\nMarket: ${clip(d.question, 220)}\nYES odds: ${Math.round((d.yes ?? 0) * 100)}%  |  This evidence points: ${String(d.direction).toUpperCase()}\nCutoff: ${d.cutoffAt ? lagos(Date.parse(d.cutoffAt)) + " Lagos" : "unknown"}\n${by}\nQUICK CHECK (${r.good} of ${r.total})\n${list}\nMy suggestion: ${r.verdict}\n(Hints only. Delphi's judge decides what pays.)\n\nNOTE THAT WILL BE SUBMITTED:\n${d.note}\n\nOpen the link first. Approving uses 1 of 3 slots on this market. Expires in 12 hours.`;
@@ -165,7 +165,7 @@ export function createAgent({ cfg, store, delphi, meta, writer, tg, fetchText, f
     const id = crypto.randomBytes(3).toString("hex");
     const note = composeNote(d);
     // the quick-check already says "skip" (two or more failures): do not bother you with it
-    const pre = rateDraft({ note, fact: d.fact, link: d.source_url, question: m.question, weak, quote: d.quote }, today());
+    const pre = rateDraft({ note, fact: d.fact, link: d.source_url, question: m.question, weak, quote: d.quote, official: Boolean(sourceName) }, today());
     if (pre.good <= pre.total - 2) {
       st().factHashes = [...(st().factHashes ?? []), hash].slice(-300);
       bump("low_quick_check");

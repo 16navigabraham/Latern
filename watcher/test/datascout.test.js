@@ -58,13 +58,13 @@ test("Elexon parsers (real NDF and INDO responses)", () => {
   assert.equal(parseElexonIndo([]), null);
 });
 
-test("registry matches the CIRI2 and Elexon INDO markets and nothing else (REE is not registered)", () => {
+test("registry matches the CIRI2, Elexon INDO and Kubernetes release markets and nothing else (REE is not registered)", () => {
   assert.equal(matchDataSource(gaugeMarket).source.id, "nws-gauge");
   assert.equal(matchDataSource(gaugeMarket).params.id, "CIRI2");
   assert.equal(matchDataSource(elexonMarket).source.id, "elexon-indo");
   assert.equal(matchDataSource({ address: "0xr", question: REE_Q, dataSources: [] }), null);
   assert.equal(matchDataSource({ address: "0xx", question: "Will the council approve the plan?", dataSources: [] }), null);
-  assert.equal(DATA_SOURCES.length, 2);
+  assert.equal(DATA_SOURCES.length, 3);
 });
 
 const jsonFor = (table) => async (url) => {

@@ -219,7 +219,7 @@ export function subjectTokens(question) {
 }
 
 /** Plain-language checks on a draft, so a non-expert can decide in seconds. These are hints, not proof: only Delphi's judge decides what pays. */
-export function rateDraft({ note, fact, link, question, weak, quote }, today) {
+export function rateDraft({ note, fact, link, question, weak, quote, official = false }, today) {
   const text = `${fact ?? ""} ${note ?? ""}`;
   const date = (note ?? "").match(/As of (\d{4}-\d{2}-\d{2})/)?.[1];
   const checks = [];
@@ -240,12 +240,14 @@ export function rateDraft({ note, fact, link, question, weak, quote }, today) {
   }
   const nums = [...stripTimes(stripDates(String(question ?? ""))).matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => m[0].replace(/,/g, "")).filter((n) => n.length >= 2);
   if (nums.length) {
-    const flat = text.replace(/,/g, "");
-    checks.push(nums.some((n) => flat.includes(n)) ? { ok: true, text: `Mentions the number in the question (${nums.find((n) => flat.includes(n))})` } : { ok: false, text: `Never mentions the number in the question (${nums[0]}), so it may not bear on the threshold` });
+    // compare numerically so "11.0" in the question matches "11 ft" in the note
+    const inText = new Set([...stripTimes(stripDates(text.replace(/,/g, ""))).matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0])));
+    const hit = nums.find((n) => inText.has(Number(n)) || text.replace(/,/g, "").includes(n));
+    checks.push(hit ? { ok: true, text: `Mentions the number in the question (${hit})` } : { ok: false, text: `Never mentions the number in the question (${nums[0]}), so it may not bear on the threshold` });
   }
   if (/\bhypothetical(ly)?\b|\bif (it|the|this|[a-z]+) [a-z' ]{0,40}(hammer|sell|sold|reach|rise|fall|win)s?\b/i.test(text)) checks.push({ ok: false, text: "Reads as a hypothetical calculation on public rules, not a fact about the event itself" });
   const host = hostOf(link);
-  checks.push(host && OFFICIAL.test(host) ? { ok: true, text: `Official-looking source (${host})` } : { ok: false, text: `Source (${host ?? "unknown"}) is not clearly an official record` });
+  checks.push(official || (host && OFFICIAL.test(host)) ? { ok: true, text: `Official-looking source (${host})` } : { ok: false, text: `Source (${host ?? "unknown"}) is not clearly an official record` });
   const good = checks.filter((c) => c.ok).length;
   const verdict = good === checks.length ? "Looks worth approving, if the link and quote check out." : good >= checks.length - 1 ? "Borderline. Approve only if the link clearly shows the number." : "I would skip this one.";
   return { checks, good, total: checks.length, verdict };

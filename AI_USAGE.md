@@ -31,7 +31,7 @@ Lantern was built **AI-native**: Adebanjo Abraham led the project as product own
 |---|---|---|
 | Idea and product | Chose the competition and the human-approval design; decided the agent must never trade or hold a private key | Proposed options and trade-offs |
 | Accounts and keys | Created the Delphi account, registered on DoraHacks, created the API key, accepted Delphi's terms, created the Telegram bot, set the repository secrets | Explained each step and the safe way to handle secrets |
-| Code and tests | Reviewed and directed | Wrote the watcher, scout, fact-check, safe fetcher, submit gate, Telegram workflow, Docker and CI/CD; 73 automated tests |
+| Code and tests | Reviewed and directed | Wrote the watcher, scout, fact-check, safe fetcher, submit gate, Telegram workflow, Docker and CI/CD; 101 automated tests |
 | Operations | Set up server access, ran the deploys, runs the bot day to day | Wrote the deploy pipeline and server scripts |
 | Reviewing drafts | Reads each draft and taps Approve or Skip | Added a plain-language quick check and suggestion to help |
 | Design and docs | Chose the name | Made the logo and cover with a script, and wrote the README and this file |

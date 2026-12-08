@@ -2,14 +2,15 @@
 // with the threshold in the question and writes the evidence note itself. No model is involved, so nothing can be
 // invented: every figure, time and URL in a note comes straight from an API response, and the YES/NO direction is
 // computed from the numbers. The result feeds the same draft -> quick check -> Telegram -> submit gate as any draft.
-import { safeFetchJson } from "./safefetch.js";
+import { safeFetchJson, safeFetchAllowedText } from "./safefetch.js";
 
-export const DATA_HOSTS = new Set(["api.water.noaa.gov", "data.elexon.co.uk"]);
+export const DATA_HOSTS = new Set(["api.water.noaa.gov", "data.elexon.co.uk", "raw.githubusercontent.com"]);
 export const MAX_LIVE_AGE_MS = 3 * 3600_000; // an observed or published reading older than this is stale
 export const MAX_FORECAST_AGE_MS = 12 * 3600_000; // a forecast is usable if it was issued within this long ago
 export const MAX_RIVER_FORECAST_AGE_MS = 24 * 3600_000; // river forecasts are issued once or twice a day and change slowly
 
 export const fetchOfficialJson = (url, opts = {}) => safeFetchJson(url, { allowHosts: DATA_HOSTS, ...opts });
+export const fetchOfficialText = (url, opts = {}) => safeFetchAllowedText(url, { allowHosts: DATA_HOSTS, ...opts });
 
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 const num = (s) => Number(String(s).replace(/,/g, ""));
@@ -173,7 +174,65 @@ const elexonSource = {
   },
 };
 
-export const DATA_SOURCES = [gaugeSource, elexonSource];
+/* ---------------- Kubernetes release schedule (kubernetes/sig-release) ---------------- */
+
+const ORD = /(\d{1,2})(?:st|nd|rd|th)?/;
+
+/** One row of the release schedule table: "| v1.38.0-rc.1 released | Branch Manager | Wednesday 9th December 2026 |" -> the planned day (UTC midnight) or null. */
+export function parseK8sScheduleRow(markdown, tag) {
+  const esc = tag.replace(/[.\-+]/g, "\\$&");
+  const row = String(markdown ?? "").split("\n").find((l) => new RegExp(`\\|\\s*\\**\\s*${esc}\\s+released`, "i").test(l));
+  if (!row) return null;
+  const d = row.match(new RegExp(`(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\\s+${ORD.source}\\s+([A-Za-z]{3,9})\\s+(\\d{4})`));
+  const mon = d ? MONTHS[d[2].slice(0, 3).toLowerCase()] : undefined;
+  if (!d || mon === undefined) return null;
+  return Date.UTC(Number(d[3]), mon, Number(d[1]));
+}
+
+const k8sSource = {
+  id: "k8s-release-schedule",
+  name: "Kubernetes SIG Release schedule",
+  minLeadMs: 6 * 3600_000, // the planned day must end at least this long before the deadline to call YES
+  match(market) {
+    const q = String(market.question ?? "");
+    const v = q.match(/Kubernetes\s+(v(\d+)\.(\d+)\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)\s+be\s+published\s+as\s+a\s+GitHub\s+release\s+by\s+([A-Za-z]{3,9})\.?\s+(\d{1,2}),\s*(\d{4})\s+(\d{1,2}):(\d{2})\s*UTC/i);
+    if (!v) return null;
+    const mon = MONTHS[v[4].slice(0, 3).toLowerCase()];
+    if (mon === undefined) return null;
+    return { tag: v[1], minor: `${v[2]}.${v[3]}`, deadline: Date.UTC(Number(v[6]), mon, Number(v[5]), Number(v[7]), Number(v[8])) };
+  },
+  async fetch(p, { fetchText, now }) {
+    if (!fetchText) return { skip: "no_text_fetcher" };
+    if (p.deadline <= now) return { skip: "target_time_passed" };
+    const url = `https://raw.githubusercontent.com/kubernetes/sig-release/master/releases/release-${p.minor}/README.md`;
+    const planned = parseK8sScheduleRow(await fetchText(url), p.tag);
+    if (planned === null) return { skip: "no_schedule_row" };
+    const plannedEnd = planned + 24 * 3600_000 - 1; // the whole planned day (UTC) is allowed
+    let direction;
+    if (plannedEnd + this.minLeadMs <= p.deadline) direction = "yes";
+    else if (planned > p.deadline) direction = "no";
+    else return { skip: "too_close_to_call" };
+    const day = iso(planned).slice(0, 10);
+    const hours = Math.round(((p.deadline - plannedEnd) / 3600_000) * 10) / 10;
+    const rel = direction === "yes" ? `the end of that planned day is ${hours} h before the deadline of ${short(p.deadline)}` : `that day is after the deadline of ${short(p.deadline)}`;
+    const fact = `SCHEDULE, not a confirmation: the Kubernetes SIG Release schedule for ${p.minor} plans ${p.tag} for ${day} (UTC day); ${rel}. A planned date can slip, and this does not show that the release exists yet. Direction computed by code: ${direction.toUpperCase()}.`;
+    const today = iso(now).slice(0, 10);
+    return {
+      sourceName: this.name,
+      draft: {
+        fact,
+        date: today,
+        source_url: url,
+        publisher: "Kubernetes SIG Release (kubernetes/sig-release)",
+        quote: `${p.tag} released | Branch Manager | planned ${day} (kubernetes/sig-release release-${p.minor} README, read ${today})`,
+        why: `The question asks whether ${p.tag} is published by ${short(p.deadline)}. The project's own release schedule plans it for ${day}, and ${rel}. Numbers and dates were fetched and compared by code.`,
+        direction,
+      },
+    };
+  },
+};
+
+export const DATA_SOURCES = [gaugeSource, elexonSource, k8sSource];
 
 /** The first registered data source whose matcher accepts this market, with its parsed parameters. */
 export function matchDataSource(market, sources = DATA_SOURCES) {
@@ -185,9 +244,9 @@ export function matchDataSource(market, sources = DATA_SOURCES) {
 }
 
 /** Fetch, decide, compose. Returns {draft, sourceName} or {skip: reason}. A fetch error is a skip, never a guess. */
-export async function runDataSource(matched, { fetchJson = fetchOfficialJson, now = Date.now() } = {}) {
+export async function runDataSource(matched, { fetchJson = fetchOfficialJson, fetchText = fetchOfficialText, now = Date.now() } = {}) {
   try {
-    return await matched.source.fetch(matched.params, { fetchJson, now });
+    return await matched.source.fetch(matched.params, { fetchJson, fetchText, now });
   } catch (e) {
     return { skip: `fetch_failed:${e.message}` };
   }

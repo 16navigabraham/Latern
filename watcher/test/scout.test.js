@@ -297,3 +297,8 @@ test("rateDraft: a clock time or season in the question is not treated as the th
   assert.equal(c.ok, false);
   assert.match(c.text, /1450000/);
 });
+
+test("rateDraft: 11.0 in the question matches 11 ft in the note", () => {
+  const r = rateDraft({ note: "As of 2026-12-07: the NWS forecast for VCKM6 is 15.6 ft, which is 4.6 ft above the 11 ft threshold.\nQuoted from the source: \"NWS NWPS forecast, gauge VCKM6: 15.6 ft\"\n", fact: "forecast 15.6 ft, 4.6 ft above the 11 ft threshold", link: "https://api.water.noaa.gov/x", question: "Will the Mississippi River at Vicksburg (NWS gauge VCKM6) be at or above 11.0 ft at 12:00 UTC on Dec 9, 2026?", quote: "NWS NWPS forecast, gauge VCKM6: 15.6 ft" }, "2026-12-07");
+  assert.ok(r.checks.find((c) => /number in the question/.test(c.text)).ok);
+});

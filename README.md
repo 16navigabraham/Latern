@@ -21,7 +21,7 @@ Built for the [Delphi Agent Competition](https://dorahacks.io/hackathon/delphi-a
 | Research model | Meta **Muse Spark 1.3** with the built-in `web_search` tool (Responses API) |
 | Control | Telegram: your chat only, with Approve / Skip buttons on every draft |
 | Runs on | A small Oracle Cloud VM (Node 22, no dependencies, one 128 MB Docker container), deployed by GitHub Actions |
-| Tests | 92 automated tests, on every push in [CI](.github/workflows/ci.yml) |
+| Tests | 101 automated tests, on every push in [CI](.github/workflows/ci.yml) |
 | Docs | [How a submission is made](#how-a-submission-is-made) · [Security model](#security-model) · [AI usage](AI_USAGE.md) |
 | Licence | MIT |
 
@@ -190,6 +190,7 @@ Some markets resolve on a live official reading (a river gauge, grid demand). Th
 |---|---|---|
 | NWS NWPS river gauge (`api.water.noaa.gov`) | "gauge XXXX0 ... ft" questions | The official **forecast** stage at the target hour (not the observed reading the listed page shows) against the threshold |
 | Elexon Insights (`data.elexon.co.uk`) | "Elexon ... INDO ... MW" questions | The day-ahead **national demand forecast** for the settlement period against the threshold, plus the latest INDO outturn as context |
+| Kubernetes SIG Release schedule (`raw.githubusercontent.com`) | "Kubernetes vX.Y.Z-rc.N be published as a GitHub release by ..." questions | The project's own planned release date against the deadline. It says plainly that it is a **schedule**, not a confirmation, and that dates can slip |
 
 Rules, all in code and tested: the figure, its issue time, the source URL and the gap to the threshold come straight from the API response; YES/NO is computed from the numbers; **no draft** if the forecast is stale (more than 12 hours old for grid data, 24 hours for river gauges, which are forecast only once or twice a day), the target time has passed, the value is within a small margin of the threshold (0.2 ft, 500 MW), the data is missing, or the fetch fails. A forecast is preferred over the current reading, and a bare restatement of the listed page's current number is never submitted. Fetching uses [`safeFetchJson`](watcher/src/safefetch.js): https only, an allow-list of hosts, no redirects, JSON only, 3 MB and 15 seconds at most. If a market matches a data source and it gives no draft, the model is not tried for it. Spain's REE REData is not covered: its API blocks automated clients from the VM's network, so no parser could be verified.
 
@@ -252,7 +253,7 @@ cd watcher && npm test
 ```text
 watcher/
   src/            the service (agent, scout, submit, safe fetch, Meta and Telegram clients)
-  test/           92 automated tests
+  test/           101 automated tests
   Dockerfile      Node 22, no dependencies
 deploy/update.sh  rebuilds and restarts the container, waits for a healthy check
 docker-compose.yml
