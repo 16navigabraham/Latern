@@ -27,6 +27,8 @@ async function send(alerts) {
   for (const a of alerts) await notify(fmt(a));
 }
 
+let scoutNow = null; // set below once the agent exists
+
 async function checkMarkets() {
   try {
     const raw = await delphi.markets();
@@ -36,6 +38,8 @@ async function checkMarkets() {
     persist();
     await send(plan.alerts);
     log(`markets: ${raw.length} listed, ${openCount} open, ${plan.alerts.length} alert(s)`);
+    // a market was just listed: the first strong evidence earns the most, so look at it now instead of waiting for the timer
+    if (scoutNow && plan.alerts.some((a) => a.type === "new_market")) setTimeout(() => scoutNow("new market"), 15_000);
   } catch (e) {
     log(`markets check failed: ${e.message}`);
   }
@@ -143,16 +147,15 @@ if (agent) {
   ]);
   // commands and Approve/Skip buttons (never awaited: it runs for the life of the process)
   runBot({ tg, store, handle: (u) => agent.handleUpdate(u), log }).catch((e) => log(`bot stopped: ${e.message}`));
-  if (meta) {
-    const autoScout = () =>
-      tick(async () => {
-        const report = await agent.scoutOnce();
-        log(`scout: ${report.replace(/\n/g, " | ")}`);
-        const line = summarizeScout(report);
-        if (line) await tg.send(line);
-      });
-    // first run 2 minutes after start, so a deploy does not delay it by an hour; then hourly
-    setTimeout(autoScout, 2 * 60_000);
-    setInterval(autoScout, cfg.scoutEveryMin * 60_000);
-  }
+  // runs with or without a Meta key: the data scout needs none, and the model part is capped (0 by default)
+  scoutNow = (why) =>
+    tick(async () => {
+      const report = await agent.scoutOnce();
+      log(`scout (${why}): ${report.replace(/\n/g, " | ")}`);
+      const line = summarizeScout(report);
+      if (line) await tg.send(line);
+    });
+  // first run 2 minutes after start, so a deploy does not delay it; then every 15 minutes (free for the data scout)
+  setTimeout(() => scoutNow("timer"), 2 * 60_000);
+  setInterval(() => scoutNow("timer"), cfg.scoutEveryMin * 60_000);
 }

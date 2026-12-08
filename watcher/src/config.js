@@ -14,7 +14,7 @@ export function loadConfig(env = process.env) {
     healthPort: num(env.HEALTH_PORT, 8789),
     metaKey: env.META_API_KEY ?? "",
     metaModel: env.META_MODEL ?? "muse-spark-1.3",
-    scoutEveryMin: num(env.SCOUT_EVERY_MIN, 60),
+    scoutEveryMin: num(env.SCOUT_EVERY_MIN, 15),
     scoutFromUtc: num(env.SCOUT_FROM_UTC, 5), // 06:00 Lagos
     scoutToUtc: num(env.SCOUT_TO_UTC, 21), // 22:00 Lagos
     maxPending: num(env.MAX_PENDING_DRAFTS, 3),

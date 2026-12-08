@@ -70,7 +70,7 @@ The result: **nothing reaches Delphi that the model made up, and nothing reaches
 
 ### Features
 
-- **Scout:** hourly between 06:00 and 22:00 Lagos time. Picks up to 2 markets that are open, between 20% and 80% YES, at least 2 hours before the evidence cutoff, with judgement pot left, biggest pot first. Sports are skipped by default, since results and form are widely reported.
+- **Scout:** every 15 minutes between 06:00 and 22:00 Lagos time, and within seconds of a new market being listed (the first strong evidence earns the most). Picks up to 2 markets that are open, between 20% and 80% YES, at least 2 hours before the evidence cutoff, with judgement pot left, biggest pot first. Sports are skipped by default, since results and form are widely reported.
 - **Resolution-criteria aware:** the market's own `resolutionCriteria` goes to the model verbatim, and it must say which part of the criteria its fact bears on.
 - **Local and primary sources:** the prompt tells the model to search in the local language of the place the question is about, and to prefer a court's docket, a council's papers or a gazette over English-language news, because a better search of the same sources earns nothing.
 - **Fact-check in code** before a human sees anything ([details](#the-fact-check-and-the-quick-check)).
@@ -83,7 +83,7 @@ The result: **nothing reaches Delphi that the model made up, and nothing reaches
 
 ```mermaid
 sequenceDiagram
-    participant S as Scout (hourly)
+    participant S as Scout (every 15 min and on each new market)
     participant M as Meta Muse Spark + web_search
     participant V as Fact-check (code)
     participant Y as You (Telegram)
