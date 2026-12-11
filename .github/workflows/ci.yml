@@ -21,6 +21,8 @@ jobs:
       - name: Watcher tests
         working-directory: watcher
         run: npm test
+      - name: Feedback script tests
+        run: node --test feedback/send.test.mjs
       - name: Shell scripts parse
         run: |
           bash -n setup.sh

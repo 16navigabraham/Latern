@@ -1,0 +1,44 @@
+name: Send end-of-run feedback to Delphi
+
+# Run once by hand: Actions > "Send end-of-run feedback to Delphi" > Run workflow.
+# It reads the report in feedback/end-of-run.md and posts it to feedback.delphi.fyi with the repository secret
+# DELPHI_API_ACCESS_KEY (sent as the x-api-key header, never printed). It will not send the same report twice.
+# Leave "dry run" ticked first to check the report and the settings without sending anything.
+
+on:
+  workflow_dispatch:
+    inputs:
+      wallet:
+        description: "Your Delphi profile wallet address (the wallet your API key was created with), 0x..."
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run: check the report and the settings, send nothing"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: delphi-feedback
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Feedback script tests
+        run: node --test feedback/send.test.mjs
+      - name: Send the report
+        env:
+          DELPHI_API_ACCESS_KEY: ${{ secrets.DELPHI_API_ACCESS_KEY }}
+          WALLET: ${{ inputs.wallet }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node feedback/send.mjs
