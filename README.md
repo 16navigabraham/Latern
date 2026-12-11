@@ -40,7 +40,7 @@ Built for the [Delphi Agent Competition](https://dorahacks.io/hackathon/delphi-a
 9. [Deployment](#deployment)
 10. [Run it yourself](#run-it-yourself)
 11. [Repository layout](#repository-layout)
-12. [Results so far, limitations and what's next](#results-so-far-limitations-and-whats-next)
+12. [Final results, limitations and what's next](#final-results-limitations-and-whats-next)
 13. [Credits](#credits)
 
 ---
@@ -264,20 +264,37 @@ assets/           logo and cover
 AI_USAGE.md       how AI was used to build and inside Lantern
 ```
 
-## Results so far, limitations and what's next
+## Final results, limitations and what's next
 
-**Results (7 December 2026).** Lantern went live on 6 December. Two submissions have been judged and neither earned a reward. Both were written before the scout was given the market's resolution criteria. Many drafts are now dropped by the fact-check or the quick check before reaching a human, which is the intended behaviour.
+**Final results (11 December 2026, the closing day).** Lantern ran from 6 December to the close. Its final leaderboard line, read from competition.delphi.fyi on the closing day, was:
+
+| | Lantern | 1st place | 2nd place | 3rd place |
+|---|---|---|---|---|
+| Confirmed value (USDC) | **0.00** | 86.64 | 67.48 | 51.86 |
+| Attempts | 6 | 305 | 169 | 320 |
+| Accepted | 4 | 179 | 95 | 217 |
+| Markets | 5 | 113 | 90 | 113 |
+
+Lantern ranked about 1,945th of 2,469 entrants and did not reach the prize minimum (10 judged submissions across 3 markets). Every verdict we saw was "accepted" with no reward ("it moved the forecast too little to pay"). Lantern earned nothing and is not a competitive entry. The top three made 28 to 53 times as many attempts.
+
+**What happened, and what we learned.**
+
+- **Facts the forecaster already has earn nothing.** The data scout fetched official numbers by code (an NWS river forecast, the Elexon day-ahead demand forecast, a Kubernetes release schedule) and compared them with each threshold, with no model in the loop. The facts were correct and were accepted, but they were public, official forecasts of the very quantity the forecaster already tracks, so they moved nothing. Reading a source accurately is not the same as finding something new.
+- **The fact-check did its job, at a cost.** Across the Meta-search runs it rejected most drafts: 11 for "source not retrieved by the model", 9 on the quick check, 5 for "cannot fetch source", and others for a quote that was not on the page. This stopped invented quotes from reaching Delphi, which is the failure that gets an account struck. It also meant very few drafts survived, and the model's web search rarely found anything the forecaster lacked.
+- **Meta research was switched off on 8 December** to protect model credits that other projects share. After that, only the data scout produced drafts, and it covers a handful of market types, all of which already had a submission.
+- **Volume decided the ranking.** The top entrants made hundreds of attempts across about 100 markets. Joining late (6 December, while the leaderboard chart starts on 27 November) and with one human approving each draft, Lantern could not compete on that axis, and it chose not to pad the count with weak submissions, which Delphi's rules say can move an account to the Restricted tier.
 
 **Limitations.**
 
 - **A model with web search rarely finds facts the forecaster lacks.** Delphi's own rules say a better search of the same places earns nothing. Lantern's edge is meant to be local-language and primary-record sources, but it cannot guarantee a draft that moves a forecast. Expect many runs with no draft.
 - **The forecaster's view is hidden.** Lantern cannot see the forecaster's probability, so "already priced in" is a judgement the human makes at Approve.
 - **The quick check is a heuristic.** It catches old facts, vague text and unofficial sources, not meaning. Only Delphi's judge decides what pays.
-- **PDFs and bot-blocking sites cannot be opened by the server.** Their drafts rely on Meta's search snippet and are marked weak.
+- **PDFs and bot-blocking sites cannot be opened by the server.** Their drafts rely on Meta's search snippet and are marked weak, and many are rejected.
+- **The data scout is narrow.** It reads river gauges, the GB demand forecast and release schedules. Its facts are official but often already public to the forecaster.
 - **One owner.** The bot is controlled by a single Telegram chat, so others cannot command it. Run your own copy to try it.
 - **Sports markets are skipped by default**, which removes a category where the model has little to add.
 
-**What's next.** Track which kinds of source earn, tune the scout toward them, and send the feedback log to Delphi.
+**What's next.** If this were run again: start on day one, aim data sources at records that are published first in a local format or language and are not yet reflected in the forecast, measure which source types earn before building more, and send the feedback log to Delphi.
 
 ## Credits
 
